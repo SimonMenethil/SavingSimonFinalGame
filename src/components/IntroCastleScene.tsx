@@ -203,7 +203,7 @@ export const IntroCastleScene: React.FC<IntroCastleSceneProps> = ({
   };
 
   return (
-    <div className="relative w-full h-full overflow-hidden flex flex-col items-center justify-center p-4">
+    <div className="relative w-full h-full overflow-x-hidden overflow-y-auto custom-scroll flex flex-col items-center justify-start sm:justify-center p-4">
       {/* Generated Storybook Castle Gate Backdrop (blended warmly behind particle canvas) */}
       <img
         src={castleGatesBg}

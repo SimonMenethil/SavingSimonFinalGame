@@ -27,7 +27,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   return (
     <nav
       aria-label="Основная навигация"
-      className="fixed bottom-0 inset-x-0 z-30 bg-[#fff9f0] border-t-2 border-[#dfc3a5] h-16 px-3 flex items-center justify-center shadow-[0_-3px_14px_rgba(92,59,49,0.07)]"
+      className="fixed bottom-0 inset-x-0 z-30 bg-[#fff9f0] border-t-2 border-[#dfc3a5] min-h-14 sm:min-h-16 px-3 py-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] flex items-center justify-center shadow-[0_-3px_14px_rgba(92,59,49,0.07)]"
     >
       <div className="w-full max-w-md grid grid-cols-4 gap-1.5 relative">
         {tabs.map((t) => {

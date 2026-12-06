@@ -2,13 +2,14 @@ import React, { useRef, useState } from 'react';
 
 interface VirtualJoystickProps {
   onMove: (x: number, y: number) => void;
+  compact?: boolean;
 }
 
-export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ onMove }) => {
+export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ onMove, compact = false }) => {
   const baseRef = useRef<HTMLDivElement>(null);
   const [knob, setKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const activePointerRef = useRef<number | null>(null);
-  const maxRadius = 24;
+  const maxRadius = compact ? 22 : 24;
 
   const updateFromClient = (clientX: number, clientY: number) => {
     const el = baseRef.current;
@@ -63,14 +64,20 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ onMove }) => {
         if (activePointerRef.current !== e.pointerId) return;
         resetStick();
       }}
-      className="relative w-[78px] h-[78px] rounded-full bg-[#4f322c]/95 border-2 border-[#e3cbb3]/65 shadow-inner flex items-center justify-center touch-none select-none shrink-0 cursor-grab active:cursor-grabbing"
+      className={`relative rounded-full border-2 shadow-inner flex items-center justify-center touch-none select-none shrink-0 cursor-grab active:cursor-grabbing ${
+        compact
+          ? 'w-[74px] h-[74px] bg-[#3a221d]/80 backdrop-blur-sm border-[#e3cbb3]/70 shadow-lg'
+          : 'w-[78px] h-[78px] bg-[#4f322c]/95 border-[#e3cbb3]/65'
+      }`}
     >
       {/* Subtle cross guide */}
       <div className="absolute w-10 h-0.5 bg-[#e3cbb3]/20 rounded-full pointer-events-none" />
       <div className="absolute h-10 w-0.5 bg-[#e3cbb3]/20 rounded-full pointer-events-none" />
       {/* Draggable knob */}
       <div
-        className="w-8 h-8 rounded-full bg-gradient-to-b from-[#ffd37d] to-[#e69b35] border-2 border-[#fffaf2] shadow-md pointer-events-none transition-transform duration-75"
+        className={`${
+          compact ? 'w-7 h-7' : 'w-8 h-8'
+        } rounded-full bg-gradient-to-b from-[#ffd37d] to-[#e69b35] border-2 border-[#fffaf2] shadow-md pointer-events-none transition-transform duration-75`}
         style={{
           transform: `translate(${knob.x}px, ${knob.y}px)`,
         }}

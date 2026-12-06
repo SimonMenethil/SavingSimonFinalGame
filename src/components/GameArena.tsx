@@ -114,17 +114,36 @@ export const GameArena: React.FC<GameArenaProps> = ({
   const isBoss = level.id === 10 || level.id === 15 || level.id === 20;
   const initialHearts = isBoss || level.id === 16 ? 5 : 3;
   const [arenaDims, setArenaDims] = useState(() =>
-    getArenaDimensions(typeof window !== 'undefined' ? window.innerWidth : 420)
+    getArenaDimensions(
+      typeof window !== 'undefined' ? window.innerWidth : 420,
+      typeof window !== 'undefined' ? window.innerHeight : 620
+    )
+  );
+  const [isCompactLandscape, setIsCompactLandscape] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.innerWidth > window.innerHeight && window.innerHeight <= 560
+      : false
   );
   useEffect(() => {
-    const onResize = () => {
-      const next = getArenaDimensions(window.innerWidth);
+    const updateLayout = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const next = getArenaDimensions(w, h);
       setArenaDims((prev) =>
         prev.width === next.width && prev.height === next.height ? prev : next
       );
+      setIsCompactLandscape(w > h && h <= 560);
     };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    const onOrientation = () => {
+      updateLayout();
+      setTimeout(updateLayout, 100);
+    };
+    window.addEventListener('resize', updateLayout);
+    window.addEventListener('orientationchange', onOrientation);
+    return () => {
+      window.removeEventListener('resize', updateLayout);
+      window.removeEventListener('orientationchange', onOrientation);
+    };
   }, []);
   const [playState, setPlayState] = useState<PlayState>('playing');
   const [runSeed, setRunSeed] = useState(0);
@@ -864,22 +883,59 @@ export const GameArena: React.FC<GameArenaProps> = ({
       }}
     >
       {/* Top World-Matched HUD Strip */}
-      <div className="w-full max-w-4xl md:max-w-[960px] px-2.5 sm:px-3 pt-2 pb-1 flex items-center justify-between gap-1.5 sm:gap-2 z-20 shrink-0">
+      <div
+        className={`w-full max-w-4xl md:max-w-[1120px] flex items-center justify-between gap-1.5 sm:gap-2 z-20 shrink-0 ${
+          isCompactLandscape
+            ? 'px-3 pt-1 pb-0.5 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]'
+            : 'px-2 sm:px-3 pt-1.5 sm:pt-2 pb-1'
+        }`}
+      >
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-          <PlayerAvatarBadge profile={profile} size={32} showBadge={false} />
+          <PlayerAvatarBadge
+            profile={profile}
+            size={isCompactLandscape ? 26 : 32}
+            showBadge={false}
+          />
           <div className="min-w-0">
             <p className="text-[10px] sm:text-[11px] font-bold text-[#fbe1b6] font-tabular truncate">
               Ур. {level.id}
               <span className="hidden sm:inline"> · {level.subtitle}</span>
             </p>
-            <p className="text-[11px] sm:text-sm font-extrabold text-[#fffaf2] truncate">
+            <p
+              className={`${
+                isCompactLandscape ? 'text-[11px]' : 'text-[11px] sm:text-sm'
+              } font-extrabold text-[#fffaf2] truncate`}
+            >
               {level.title}
             </p>
           </div>
         </div>
 
+        {/* Inline compact Boss HP bar in landscape mode so it doesn't eat vertical canvas height */}
+        {isCompactLandscape && isBossLevel && hud.bossMaxHp && hud.bossPhase !== 4 && (
+          <div className="w-36 sm:w-44 shrink-0 px-1">
+            <div className="flex justify-between text-[9px] font-bold text-[#ffd2d6] font-tabular leading-none mb-0.5">
+              <span className="truncate">{bossHudTitle}</span>
+              <span>
+                {hud.bossHp}/{hud.bossMaxHp}
+              </span>
+            </div>
+            <div className="h-2 w-full rounded-full bg-[#543630] overflow-hidden border border-[#f59ea5]/45">
+              <div
+                className="h-full transition-all duration-150 bg-[#ef6b77]"
+                style={{
+                  width: `${Math.max(
+                    0,
+                    Math.min(100, ((hud.bossHp ?? 0) / hud.bossMaxHp) * 100)
+                  )}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
+
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          {equippedArmor && (
+          {equippedArmor && !isCompactLandscape && (
             <div
               data-testid="hud-armor-badge"
               className={`hidden sm:flex items-center gap-1 px-2 py-1 rounded-xl border text-[10px] font-extrabold font-tabular ${
@@ -894,16 +950,20 @@ export const GameArena: React.FC<GameArenaProps> = ({
             </div>
           )}
 
-          <div className="hidden sm:flex items-center gap-1 px-2 py-1 rounded-xl bg-[#543630] border border-[#e3cbb3]/30 text-xs font-extrabold text-[#fde047] font-tabular">
-            <Star className="w-3.5 h-3.5 fill-[#fbbf24] text-[#fbbf24]" />
-            <span>{starCoins}</span>
-          </div>
+          {!isCompactLandscape && (
+            <div className="hidden sm:flex items-center gap-1 px-2 py-1 rounded-xl bg-[#543630] border border-[#e3cbb3]/30 text-xs font-extrabold text-[#fde047] font-tabular">
+              <Star className="w-3.5 h-3.5 fill-[#fbbf24] text-[#fbbf24]" />
+              <span>{starCoins}</span>
+            </div>
+          )}
 
           <div className="flex items-center gap-0.5 shrink-0" aria-label={`Здоровье: ${hud.hp}`}>
             {Array.from({ length: hud.maxHp }).map((_, i) => (
               <Heart
                 key={i}
-                className={`w-3 h-3 sm:w-4 sm:h-4 ${
+                className={`${
+                  isCompactLandscape ? 'w-3 h-3' : 'w-3 h-3 sm:w-4 sm:h-4'
+                } ${
                   i < hud.hp
                     ? 'text-[#ff838e] fill-[#ff838e]'
                     : 'text-[#62433c] fill-[#62433c]'
@@ -911,12 +971,12 @@ export const GameArena: React.FC<GameArenaProps> = ({
               />
             ))}
           </div>
-          <div className="px-2 sm:px-2.5 py-1 rounded-xl bg-[#fffaf2] border border-[#e3cbb3] text-[10px] sm:text-xs font-extrabold text-[#3c241d] font-tabular whitespace-nowrap max-w-[106px] sm:max-w-none truncate shrink-0 shadow-sm">
+          <div className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-xl bg-[#fffaf2] border border-[#e3cbb3] text-[10px] sm:text-xs font-extrabold text-[#3c241d] font-tabular whitespace-nowrap max-w-[106px] sm:max-w-none truncate shrink-0 shadow-sm">
             {hud.progressLabel}
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             tabIndex={-1}
@@ -925,7 +985,9 @@ export const GameArena: React.FC<GameArenaProps> = ({
               onToggleMute();
             }}
             aria-label={muted ? 'Включить звук' : 'Выключить звук'}
-            className="w-9 h-9 rounded-xl bg-[#fffaf2] border border-[#e3cbb3] border-b-[3px] border-b-[#d2b393] active:translate-y-0.5 text-[#5e3a2e] flex items-center justify-center hover:bg-[#fde7c5] cursor-pointer transition-all shadow-sm"
+            className={`${
+              isCompactLandscape ? 'w-8 h-8' : 'w-9 h-9'
+            } rounded-xl bg-[#fffaf2] border border-[#e3cbb3] border-b-[3px] border-b-[#d2b393] active:translate-y-0.5 text-[#5e3a2e] flex items-center justify-center hover:bg-[#fde7c5] cursor-pointer transition-all shadow-sm`}
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
@@ -937,15 +999,17 @@ export const GameArena: React.FC<GameArenaProps> = ({
               setPlayState((p) => (p === 'playing' ? 'paused' : 'playing'));
             }}
             aria-label="Пауза"
-            className="w-9 h-9 rounded-xl bg-[#fffaf2] border border-[#e3cbb3] border-b-[3px] border-b-[#d2b393] active:translate-y-0.5 text-[#5e3a2e] flex items-center justify-center hover:bg-[#fde7c5] cursor-pointer transition-all shadow-sm"
+            className={`${
+              isCompactLandscape ? 'w-8 h-8' : 'w-9 h-9'
+            } rounded-xl bg-[#fffaf2] border border-[#e3cbb3] border-b-[3px] border-b-[#d2b393] active:translate-y-0.5 text-[#5e3a2e] flex items-center justify-center hover:bg-[#fde7c5] cursor-pointer transition-all shadow-sm`}
           >
             <Pause className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* Boss HP bar on Boss Levels (10, 15, 20; hidden during Phase 4 reunion) */}
-      {isBossLevel && hud.bossMaxHp && hud.bossPhase !== 4 && (
+      {/* Boss HP bar on Boss Levels (normal portrait/desktop; in landscape it is inline in top HUD) */}
+      {!isCompactLandscape && isBossLevel && hud.bossMaxHp && hud.bossPhase !== 4 && (
         <div className="w-full max-w-md md:max-w-xl px-4 mb-1 shrink-0">
           <div className="flex justify-between text-[11px] font-bold text-[#ffd2d6] mb-0.5 font-tabular">
             <span>{bossHudTitle}</span>
@@ -969,7 +1033,9 @@ export const GameArena: React.FC<GameArenaProps> = ({
 
       {/* Main Arena + Animated Single NPC Dialogue */}
       <div
-        className="relative flex-1 w-full max-w-[1280px] flex items-center justify-center gap-4 px-2 min-h-0"
+        className={`relative flex-1 w-full max-w-[1360px] flex items-center justify-center gap-4 min-h-0 ${
+          isCompactLandscape ? 'px-1 pb-1' : 'px-1 sm:px-2'
+        }`}
         style={{ containerType: 'size' }}
       >
         <div
@@ -979,10 +1045,14 @@ export const GameArena: React.FC<GameArenaProps> = ({
           }}
         />
         <div
-          className="relative rounded-3xl border-2 border-[#e3cbb3]/45 shadow-[0_24px_60px_rgba(0,0,0,0.65)] shrink-0"
+          className={`relative border-2 border-[#e3cbb3]/45 shadow-[0_24px_60px_rgba(0,0,0,0.65)] shrink-0 ${
+            isCompactLandscape ? 'rounded-2xl' : 'rounded-3xl'
+          }`}
           style={{
             aspectRatio: `${arenaDims.width} / ${arenaDims.height}`,
-            width: `min(100cqw, calc(100cqh * ${arenaDims.width} / ${arenaDims.height}), ${arenaDims.width}px)`,
+            width: `min(100cqw, calc(100cqh * ${arenaDims.width} / ${arenaDims.height}), ${
+              isCompactLandscape ? 1200 : arenaDims.isWide ? 1120 : 540
+            }px)`,
             backgroundColor: level.themeBg,
           }}
         >
@@ -992,33 +1062,50 @@ export const GameArena: React.FC<GameArenaProps> = ({
             height={arenaDims.height}
             data-testid="game-canvas"
             onContextMenu={(e) => e.preventDefault()}
-            className="w-full h-full block touch-none cursor-crosshair rounded-3xl"
+            className={`w-full h-full block touch-none cursor-crosshair ${
+              isCompactLandscape ? 'rounded-2xl' : 'rounded-3xl'
+            }`}
           />
 
           {npcDialogue && playState === 'playing' && (
             <div
               key={npcDialogue.speechKey}
               data-testid="npc-dialogue-box"
-              className={`pointer-events-none absolute top-2 left-2 right-2 md:left-auto md:right-3 md:top-3 md:max-w-[285px] 2xl:left-full 2xl:right-auto 2xl:top-6 2xl:ml-4 2xl:w-64 flex items-start gap-2.5 transition-opacity duration-300 ${
+              className={`pointer-events-none absolute flex items-start gap-2 transition-opacity duration-300 ${
+                isCompactLandscape
+                  ? 'top-1.5 right-1.5 max-w-[210px]'
+                  : 'top-2 left-2 right-2 md:left-auto md:right-3 md:top-3 md:max-w-[285px] 2xl:left-full 2xl:right-auto 2xl:top-6 2xl:ml-4 2xl:w-64'
+              } ${
                 npcVisible
                   ? 'animate-npc-enter opacity-100'
                   : 'opacity-0'
               }`}
             >
               <div className="animate-npc-hop shrink-0">
-                <CharacterAvatar charId={npcDialogue.charId} size={46} />
+                <CharacterAvatar
+                  charId={npcDialogue.charId}
+                  size={isCompactLandscape ? 34 : 46}
+                />
               </div>
               <div
-                className={`px-3 py-2 rounded-2xl border-2 border-b-[3px] text-xs max-w-[238px] shadow-lg bg-[#fffaf2] ${
+                className={`rounded-2xl border-2 border-b-[3px] shadow-lg bg-[#fffaf2] ${
+                  isCompactLandscape
+                    ? 'px-2 py-1 text-[10px] max-w-[170px]'
+                    : 'px-3 py-2 text-xs max-w-[238px]'
+                } ${
                   npcDialogue.role === 'ally'
                     ? 'border-[#85c299] text-[#3c241d]'
                     : 'border-[#e8a8b0] text-[#3c241d]'
                 }`}
               >
-                <span className="font-extrabold block text-[11px] text-[#9e5a16]">
+                <span
+                  className={`font-extrabold block text-[#9e5a16] ${
+                    isCompactLandscape ? 'text-[10px]' : 'text-[11px]'
+                  }`}
+                >
                   {npcSpeakerName}
                 </span>
-                <span className="leading-snug block mt-0.5 min-h-[16px] text-[#4b3027]">
+                <span className="leading-snug block mt-0.5 min-h-[14px] text-[#4b3027]">
                   {npcDialogue.fullQuote.slice(0, revealedChars)}
                 </span>
               </div>
@@ -1027,8 +1114,217 @@ export const GameArena: React.FC<GameArenaProps> = ({
         </div>
       </div>
 
-      {/* Bottom Controls Bar: Tactical Items + Movement + Weapon Switcher + Action */}
-      <div className="w-full max-w-md md:max-w-[900px] px-2 sm:px-3 py-1.5 shrink-0 flex flex-col items-center gap-1 z-20">
+      {/* Controls: Floating side thumb controls on rotated landscape phones, or bottom bar in portrait/desktop */}
+      {isCompactLandscape ? (
+        playState === 'playing' && (
+          <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-end justify-between px-3 pb-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+            {/* Left thumb: Joystick / D-pad / Touch hint */}
+            <div className="pointer-events-auto flex items-end gap-2">
+              {showMovement ? (
+                controlMode === 'joystick' ? (
+                  <VirtualJoystick compact onMove={setVirtualMove} />
+                ) : controlMode === 'dpad' ? (
+                  <div className="flex items-center gap-1 bg-[#2b1916]/65 backdrop-blur-sm p-1 rounded-2xl border border-[#e3cbb3]/30">
+                    <button
+                      type="button"
+                      aria-label="Влево"
+                      onPointerDown={() => {
+                        setVirtualMove(-1, 0);
+                        inputRef.current.justPressedKeys.add('ArrowLeft');
+                      }}
+                      onPointerUp={() => setVirtualMove(0, 0)}
+                      onPointerLeave={() => setVirtualMove(0, 0)}
+                      className="w-9 h-9 rounded-xl bg-[#fffaf2]/90 active:bg-[#f2b24c] text-[#3c241d] border border-[#e3cbb3] flex items-center justify-center shadow-sm"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                    </button>
+                    <div className="flex flex-col gap-1">
+                      <button
+                        type="button"
+                        aria-label="Вверх"
+                        onPointerDown={() => {
+                          setVirtualMove(0, -1);
+                          inputRef.current.justPressedKeys.add('ArrowUp');
+                        }}
+                        onPointerUp={() => setVirtualMove(0, 0)}
+                        onPointerLeave={() => setVirtualMove(0, 0)}
+                        className="w-9 h-8 rounded-xl bg-[#fffaf2]/90 active:bg-[#f2b24c] text-[#3c241d] border border-[#e3cbb3] flex items-center justify-center shadow-sm"
+                      >
+                        <ArrowUp className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Вниз"
+                        onPointerDown={() => {
+                          setVirtualMove(0, 1);
+                          inputRef.current.justPressedKeys.add('ArrowDown');
+                        }}
+                        onPointerUp={() => setVirtualMove(0, 0)}
+                        onPointerLeave={() => setVirtualMove(0, 0)}
+                        className="w-9 h-8 rounded-xl bg-[#fffaf2]/90 active:bg-[#f2b24c] text-[#3c241d] border border-[#e3cbb3] flex items-center justify-center shadow-sm"
+                      >
+                        <ArrowDown className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Вправо"
+                      onPointerDown={() => {
+                        setVirtualMove(1, 0);
+                        inputRef.current.justPressedKeys.add('ArrowRight');
+                      }}
+                      onPointerUp={() => setVirtualMove(0, 0)}
+                      onPointerLeave={() => setVirtualMove(0, 0)}
+                      className="w-9 h-9 rounded-xl bg-[#fffaf2]/90 active:bg-[#f2b24c] text-[#3c241d] border border-[#e3cbb3] flex items-center justify-center shadow-sm"
+                    >
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <span className="px-2.5 py-1 rounded-xl bg-[#2b1916]/75 backdrop-blur-sm border border-[#e3cbb3]/30 text-[10px] font-bold text-[#f5dfca]">
+                    Води пальцем
+                  </span>
+                )
+              ) : null}
+            </div>
+
+            {/* Right thumb: Tactical Items + Weapon Switcher + Shield + Action */}
+            <div className="pointer-events-auto flex flex-col items-end gap-1.5">
+              {showTacticalItems && (
+                <div className="flex items-center justify-end gap-1">
+                  {(inventory?.bomb ?? 0) > 0 && (
+                    <button
+                      type="button"
+                      data-testid="use-item-bomb"
+                      onClick={() => handleUseItem('bomb')}
+                      className="px-2 py-1 rounded-xl bg-[#991b1b]/90 hover:bg-[#b91c1c] border border-[#fca5a5]/50 text-white text-[10px] font-extrabold flex items-center gap-1 cursor-pointer shadow-md"
+                    >
+                      <Bomb className="w-3 h-3" />
+                      <span>x{inventory.bomb}</span>
+                    </button>
+                  )}
+                  {(inventory?.medkit ?? 0) > 0 && (
+                    <button
+                      type="button"
+                      data-testid="use-item-medkit"
+                      onClick={() => handleUseItem('medkit')}
+                      className="px-2 py-1 rounded-xl bg-[#166534]/90 hover:bg-[#15803d] border border-[#86efac]/50 text-white text-[10px] font-extrabold flex items-center gap-1 cursor-pointer shadow-md"
+                    >
+                      <Cross className="w-3 h-3" />
+                      <span>x{inventory.medkit}</span>
+                    </button>
+                  )}
+                  {(inventory?.turret ?? 0) > 0 && (
+                    <button
+                      type="button"
+                      data-testid="use-item-turret"
+                      onClick={() => handleUseItem('turret')}
+                      className="px-2 py-1 rounded-xl bg-[#1e40af]/90 hover:bg-[#1d4ed8] border border-[#93c5fd]/50 text-white text-[10px] font-extrabold flex items-center gap-1 cursor-pointer shadow-md"
+                    >
+                      <Flame className="w-3 h-3" />
+                      <span>x{inventory.turret}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {showWeaponSwitcher && (
+                <div
+                  data-testid="weapon-switcher"
+                  className="flex items-center gap-1 bg-[#3a221d]/85 backdrop-blur-sm border border-[#e3cbb3]/50 rounded-2xl p-1 shadow-md"
+                >
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label="Предыдущее оружие"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      cycleWeapon(-1);
+                    }}
+                    className="w-6 h-7 rounded-xl bg-[#fffaf2]/90 text-[#3c241d] flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <div className="px-1 flex items-center gap-1 min-w-[54px] justify-center">
+                    <WeaponSvgIcon id={equippedWeapon} size={18} />
+                    <span className="text-[9px] font-bold text-[#fde047] font-tabular">
+                      {weaponAmmoHud}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label="Следующее оружие"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      cycleWeapon(1);
+                    }}
+                    className="w-6 h-7 rounded-xl bg-[#fffaf2]/90 text-[#3c241d] flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              <div className="flex items-center gap-1.5">
+                {isBossLevel && hud.bossPhase !== 4 && (
+                  <button
+                    type="button"
+                    data-testid="boss-shield-btn"
+                    onPointerDown={() => {
+                      inputRef.current.shieldButtonJustPressed = true;
+                      inputRef.current.shieldButtonHeld = true;
+                    }}
+                    onPointerUp={() => {
+                      inputRef.current.shieldButtonHeld = false;
+                    }}
+                    onPointerLeave={() => {
+                      inputRef.current.shieldButtonHeld = false;
+                    }}
+                    className={`relative overflow-hidden px-3 h-12 rounded-2xl border border-b-[3px] active:translate-y-0.5 font-extrabold text-xs whitespace-nowrap shrink-0 cursor-pointer shadow-lg transition-all flex items-center gap-1.5 ${
+                      hud.shieldActive
+                        ? 'bg-[#38bdf8] border-[#0284c7] border-b-[#0369a1] text-[#082f49] ring-2 ring-[#bae6fd]'
+                        : (hud.shieldCooldownRatio ?? 0) > 0
+                        ? 'bg-[#334155]/90 border-[#475569] border-b-[#1e293b] text-[#cbd5e1]'
+                        : 'bg-[#e0f2fe]/95 border-[#38bdf8] border-b-[#0284c7] text-[#0c4a6e]'
+                    }`}
+                  >
+                    {(hud.shieldCooldownRatio ?? 0) > 0 && !hud.shieldActive && (
+                      <span
+                        className="pointer-events-none absolute inset-y-0 left-0 bg-[#38bdf8]/25"
+                        style={{
+                          width: `${Math.round((1 - (hud.shieldCooldownRatio ?? 0)) * 100)}%`,
+                        }}
+                      />
+                    )}
+                    <Shield className="w-4 h-4 relative z-10" />
+                    <span className="relative z-10">{hud.shieldActive ? 'Щит!' : 'Щит'}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onPointerDown={() => {
+                    inputRef.current.actionButtonJustPressed = true;
+                    inputRef.current.actionButtonHeld = true;
+                  }}
+                  onPointerUp={() => {
+                    inputRef.current.actionButtonHeld = false;
+                  }}
+                  onPointerLeave={() => {
+                    inputRef.current.actionButtonHeld = false;
+                  }}
+                  className="px-4 h-12 rounded-2xl bg-[#f2b24c]/95 hover:bg-[#f7be63] active:translate-y-0.5 border border-[#cf8925] border-b-[3px] border-b-[#b8761b] text-[#3c241d] font-extrabold text-xs whitespace-nowrap shrink-0 cursor-pointer shadow-lg transition-all"
+                >
+                  {actionLabel}
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      ) : (
+        /* Portrait & Desktop Bottom Controls Bar */
+        <div className="w-full max-w-md md:max-w-[900px] px-2 sm:px-3 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] shrink-0 flex flex-col items-center gap-1 z-20">
         {showTacticalItems && (
           <div
             className={`flex items-center justify-center gap-1.5 ${
@@ -1252,11 +1548,12 @@ export const GameArena: React.FC<GameArenaProps> = ({
           </button>
         </div>
       </div>
+      )}
 
       {/* Pause Modal */}
       {playState === 'paused' && (
-        <div className="fixed inset-0 z-40 bg-[#2b1a16]/72 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-[#fffaf2] border-2 border-[#e3cbb3] border-b-4 border-b-[#ccb093] rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-40 bg-[#2b1a16]/72 flex items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-sm max-h-[92dvh] overflow-y-auto custom-scroll bg-[#fffaf2] border-2 border-[#e3cbb3] border-b-4 border-b-[#ccb093] rounded-3xl p-5 sm:p-6 text-center space-y-4 shadow-2xl">
             <h2 className="font-display text-3xl font-bold text-[#3c241d]">
               Пауза
             </h2>
@@ -1332,7 +1629,7 @@ export const GameArena: React.FC<GameArenaProps> = ({
             {letterStage !== 'open' ? (
               <div
                 data-testid="sealed-letter-modal"
-                className="w-full max-w-sm rounded-3xl bg-[#fff6e5] border-2 border-[#e0a24a] p-6 text-center space-y-5 shadow-2xl animate-fade-in"
+                className="w-full max-w-sm max-h-[92dvh] overflow-y-auto custom-scroll rounded-3xl bg-[#fff6e5] border-2 border-[#e0a24a] p-5 sm:p-6 text-center space-y-5 shadow-2xl animate-fade-in"
               >
                 <div className="w-20 h-16 mx-auto rounded-2xl bg-[#fde7c5] border-2 border-[#d49234] relative flex items-center justify-center shadow-md">
                   <Mail className="w-9 h-9 text-[#9e5a16]" />
@@ -1378,7 +1675,7 @@ export const GameArena: React.FC<GameArenaProps> = ({
                 )}
               </div>
             ) : (
-              <div className="w-full max-w-md animate-letter-unfold">
+              <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto custom-scroll animate-letter-unfold">
                 <div className="relative mx-auto w-[92%] h-7 bg-[#fde7c5] border-x-2 border-t-2 border-[#e0a24a] rounded-t-2xl animate-flap-open flex items-center justify-center shadow-md">
                   <div className="w-9 h-9 -mt-4 rounded-full bg-[#d24b5d] border-2 border-[#fffaf2] shadow-lg flex items-center justify-center">
                     <Heart className="w-4 h-4 text-[#fff2f3] fill-[#fff2f3]" />
@@ -1444,8 +1741,8 @@ export const GameArena: React.FC<GameArenaProps> = ({
             )}
           </div>
         ) : (
-          <div className="fixed inset-0 z-40 bg-[#2b1a16]/72 flex items-center justify-center p-4">
-            <div className="w-full max-w-md bg-[#fffaf2] border-2 border-[#e3cbb3] border-b-4 border-b-[#ccb093] rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+          <div className="fixed inset-0 z-40 bg-[#2b1a16]/72 flex items-center justify-center p-3 sm:p-4">
+            <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto custom-scroll bg-[#fffaf2] border-2 border-[#e3cbb3] border-b-4 border-b-[#ccb093] rounded-3xl p-5 sm:p-6 text-center space-y-4 shadow-2xl">
               <h2 className="font-display text-3xl font-bold text-[#2f6e44]">
                 Уровень {level.id} пройден!
               </h2>
@@ -1496,8 +1793,8 @@ export const GameArena: React.FC<GameArenaProps> = ({
 
       {/* Game Over Modal + Shop Recommendation After 3+ Action Losses */}
       {playState === 'gameover' && (
-        <div className="fixed inset-0 z-40 bg-[#2b1a16]/72 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-[#fffaf2] border-2 border-[#e8a8b0] border-b-4 border-b-[#d18a93] rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-40 bg-[#2b1a16]/72 flex items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-sm max-h-[92dvh] overflow-y-auto custom-scroll bg-[#fffaf2] border-2 border-[#e8a8b0] border-b-4 border-b-[#d18a93] rounded-3xl p-5 sm:p-6 text-center space-y-4 shadow-2xl">
             <h2 className="font-display text-3xl font-bold text-[#b83748]">
               Поражение
             </h2>

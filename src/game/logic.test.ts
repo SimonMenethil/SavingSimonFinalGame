@@ -419,7 +419,7 @@ test('paid weapons enforce increased shot/duration caps, minigun uses bullet cou
   assert.equal(recommendedShopUsesWeapons(gunSave), true);
 });
 
-test('getArenaDimensions returns wide layout on PC (>=768px) and portrait on mobile', () => {
+test('getArenaDimensions returns wide layout on PC (>=768px), widescreen on rotated phones, and portrait on mobile', () => {
   const pc = getArenaDimensions(1440);
   assert.equal(pc.isWide, true);
   assert.equal(pc.width, 900);
@@ -429,10 +429,20 @@ test('getArenaDimensions returns wide layout on PC (>=768px) and portrait on mob
   assert.equal(tablet.isWide, true);
   assert.equal(tablet.width, 900);
 
-  const mobile = getArenaDimensions(390);
+  const mobile = getArenaDimensions(390, 844);
   assert.equal(mobile.isWide, false);
   assert.equal(mobile.width, 420);
   assert.equal(mobile.height, 620);
+
+  const rotatedPhoneSmall = getArenaDimensions(667, 375);
+  assert.equal(rotatedPhoneSmall.isWide, true);
+  assert.equal(rotatedPhoneSmall.width, 920);
+  assert.equal(rotatedPhoneSmall.height, 520);
+
+  const rotatedPhoneLarge = getArenaDimensions(844, 390);
+  assert.equal(rotatedPhoneLarge.isWide, true);
+  assert.equal(rotatedPhoneLarge.width, 920);
+  assert.equal(rotatedPhoneLarge.height, 520);
 });
 
 test('camera centers world cleanly when worldW is smaller than wide PC viewport', () => {

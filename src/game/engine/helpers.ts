@@ -217,11 +217,21 @@ export function getMoveAxis(input: InputState): { x: number; y: number } {
   return { x, y };
 }
 
-export function getArenaDimensions(viewportWidth: number): {
+export function getArenaDimensions(
+  viewportWidth: number,
+  viewportHeight?: number
+): {
   width: number;
   height: number;
   isWide: boolean;
 } {
+  if (
+    viewportHeight !== undefined &&
+    viewportWidth > viewportHeight &&
+    viewportHeight <= 560
+  ) {
+    return { width: 920, height: 520, isWide: true };
+  }
   if (viewportWidth >= 768) {
     return { width: 900, height: 580, isWide: true };
   }
