@@ -16,6 +16,7 @@ import {
   drawDetailedCentipedeSegment,
   drawDetailedBossShield,
   drawDetailedSpiderEnemy,
+  drawHeartShape,
   drawHeavyBrute,
   drawHumanoidAvatar,
   drawHumanoidEnemy,
@@ -3233,8 +3234,8 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
   let bossHp: number = bossMaxHp;
   let phase: 1 | 2 = 1;
   let phaseTransitionTimer = 0;
-  const maxLives = 5;
-  let lives = 5;
+  const maxLives = 7;
+  let lives = 7;
   let invuln = 0;
   let hitFlash = 0;
   let elapsed = 0;
@@ -3356,6 +3357,17 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
   const needles: SilkNeedle[] = [];
   const tetherLines: WebTetherLine[] = [];
   const shockRings: ShockRing[] = [];
+  const healHearts: { x: number; y: number; life: number }[] = [];
+  let healSpawnCd = 11.5;
+
+  function spawnHealHeart(hx?: number, hy?: number) {
+    if (healHearts.length >= 2) return;
+    healHearts.push({
+      x: hx ?? 120 + Math.random() * (worldW - 240),
+      y: hy ?? 300 + Math.random() * (worldH - 380),
+      life: 14,
+    });
+  }
 
   function distToSegment(
     px0: number,
@@ -3384,6 +3396,7 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
       sfx.phaseShift();
       g.shake.add(0.55);
       g.particles.burst(bx - cam.x, by - cam.y, '#f472b6', 28);
+      spawnHealHeart(worldW * 0.5, worldH * 0.62);
       speakOnBoss('тебе не нужно спасать его');
     }
     if (bossHp <= 0) {
@@ -3970,7 +3983,7 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
           break;
         }
       }
-      const moveSpd = inWeb ? 165 : 320;
+      const moveSpd = inWeb ? 215 : 345;
       const ptr = toWorldCoords(cam, input.pointerX, input.pointerY);
       const move = getMoveAxis(input);
       playerMoving = false;
@@ -4000,17 +4013,17 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
           id: 1,
           x: bx,
           y: by,
-          r: 56,
+          r: 58,
           isBoss: true,
           onHit(dmg, hx, hy) {
-            damageBoss(dmg, g, hx, hy);
+            damageBoss(dmg * 1.9, g, hx, hy);
           },
         },
         ...spiderlings.map((sp, idx) => ({
           id: 1000 + idx,
           x: sp.x,
           y: sp.y,
-          r: 14,
+          r: 15,
           onHit(dmg: number) {
             sp.hp -= dmg;
           },
@@ -4019,20 +4032,14 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
           id: 2000 + idx,
           x: cc.x,
           y: cc.y,
-          r: 18,
+          r: 20,
           onHit() {
             cc.hatchTimer = -999;
           },
         })),
       ];
 
-      const activeId = g.weapon?.activeId ?? 'poop_basic';
-      const isAuto =
-        activeId === 'minigun' ||
-        activeId === 'laser_rifle' ||
-        activeId === 'nyan_beam' ||
-        activeId === 'flamethrower';
-      if ((isActionPressed(input) || (isAuto && isActionHeld(input))) && fireCd <= 0) {
+      if ((isActionPressed(input) || isActionHeld(input)) && fireCd <= 0) {
         let tx = bx;
         let ty = by;
         if (input.pointerJustPressed || input.pointerDown) {
@@ -4088,10 +4095,28 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
         }
       }
 
-      // Spider Queen Expanded 6-Move Arsenal (2 Escalating Phases)
+      healSpawnCd -= dt;
+      if (healSpawnCd <= 0) {
+        healSpawnCd = 11.5;
+        if (lives < maxLives) spawnHealHeart();
+      }
+      for (let i = healHearts.length - 1; i >= 0; i--) {
+        const hh = healHearts[i];
+        hh.life -= dt;
+        if (Math.hypot(hh.x - px, hh.y - py) < 28) {
+          if (lives < maxLives) lives++;
+          sfx.heal();
+          g.particles.burst(hh.x - cam.x, hh.y - cam.y, '#4ade80', 14);
+          healHearts.splice(i, 1);
+          continue;
+        }
+        if (hh.life <= 0) healHearts.splice(i, 1);
+      }
+
+      // Spider Queen Expanded Arsenal (Eased for mobile)
       stateTimer -= dt;
       if (spiderState === 'skitter') {
-        const spd = phase === 1 ? 148 : 206;
+        const spd = phase === 1 ? 105 : 140;
         bx += bossDir * spd * dt;
         legCycle += spd * dt * 0.16;
         if (bx < 90) {
@@ -4108,20 +4133,20 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
           cycleStep++;
           if (nextMove === 'web_shot') {
             spiderState = 'web_shot';
-            stateTimer = 0.34;
+            stateTimer = 0.48;
           } else if (nextMove === 'venom_spiral') {
             spiderState = 'venom_spiral_windup';
-            stateTimer = phase === 2 ? 0.38 : 0.48;
+            stateTimer = phase === 2 ? 0.65 : 0.78;
             spiralAngle = Math.atan2(py - by, px - bx);
             sfx.bossWarning();
           } else if (nextMove === 'web_tether') {
             spiderState = 'web_tether_windup';
-            stateTimer = phase === 2 ? 0.56 : 0.68;
+            stateTimer = phase === 2 ? 0.85 : 0.98;
             tetherLines.length = 0;
-            const lineCount = phase === 2 ? 3 : 2;
+            const lineCount = 2;
             const aimAng = Math.atan2(py - by, px - bx);
             for (let k = 0; k < lineCount; k++) {
-              const offset = (k - (lineCount - 1) / 2) * (phase === 2 ? 0.34 : 0.42);
+              const offset = (k - (lineCount - 1) / 2) * (phase === 2 ? 0.42 : 0.48);
               const ang = aimAng + offset;
               tetherLines.push({
                 x1: bx,
@@ -4134,73 +4159,73 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
             sfx.laser();
           } else if (nextMove === 'cocoon') {
             spiderState = 'cocoon';
-            stateTimer = 0.40;
+            stateTimer = 0.55;
           } else if (nextMove === 'silk_prison') {
             spiderState = 'silk_prison';
-            stateTimer = 0.48;
+            stateTimer = 0.62;
           } else if (nextMove === 'leg_slam') {
             spiderState = 'leg_slam';
-            stateTimer = phase === 2 ? 0.48 : 0.6;
+            stateTimer = phase === 2 ? 0.72 : 0.85;
             sfx.bossWarning();
           } else if (nextMove === 'acid_rain') {
             spiderState = 'acid_rain';
-            stateTimer = 0.55;
+            stateTimer = 0.72;
             sfx.laser();
           } else if (nextMove === 'brood_swarm') {
             spiderState = 'brood_swarm';
-            stateTimer = 0.46;
+            stateTimer = 0.62;
             sfx.cageShatter();
           } else if (nextMove === 'pounce') {
             spiderState = 'pounce_windup';
-            stateTimer = phase === 2 ? 0.52 : 0.64;
-            pounceChainLeft = phase === 2 ? 1 : 0;
+            stateTimer = phase === 2 ? 0.85 : 0.95;
+            pounceChainLeft = 0;
             pounceStartX = bx;
             pounceStartY = by;
             pounceTargetX = Math.max(92, Math.min(worldW - 92, px));
             pounceTargetY = Math.max(255, Math.min(worldH - 115, py));
           } else {
             spiderState = 'flank_rush';
-            stateTimer = phase === 2 ? 1.05 : 1.25;
+            stateTimer = phase === 2 ? 1.25 : 1.45;
             rushTargetX = bx < worldW * 0.5 ? worldW - 110 : 110;
-            rushShotTimer = 0.14;
-            rushPuddleTimer = 0.28;
+            rushShotTimer = 0.25;
+            rushPuddleTimer = 0.48;
             sfx.jump();
           }
         }
       } else if (spiderState === 'web_shot') {
         if (stateTimer <= 0) {
-          const count = phase === 2 ? 4 : 2;
+          const count = phase === 2 ? 3 : 2;
           for (let k = 0; k < count; k++) {
-            const tx = Math.max(55, Math.min(worldW - 55, px + (k - (count - 1) / 2) * 86));
+            const tx = Math.max(55, Math.min(worldW - 55, px + (k - (count - 1) / 2) * 96));
             const ty = Math.max(260, Math.min(worldH - 60, py));
             const ang = Math.atan2(ty - by, tx - bx);
             webOrbs.push({
               x: bx,
               y: by + 16,
-              vx: Math.cos(ang) * 340,
-              vy: Math.sin(ang) * 340,
+              vx: Math.cos(ang) * 245,
+              vy: Math.sin(ang) * 245,
               targetY: ty,
             });
           }
           sfx.throwKnife();
           spiderState = 'skitter';
-          stateTimer = phase === 2 ? 0.72 : 0.92;
+          stateTimer = phase === 2 ? 1.15 : 1.35;
         }
       } else if (spiderState === 'venom_spiral_windup') {
         legCycle += dt * 16;
         if (stateTimer <= 0) {
           spiderState = 'venom_spiral';
-          stateTimer = phase === 2 ? 1.25 : 1.05;
+          stateTimer = phase === 2 ? 0.92 : 0.78;
           spiralEmitTimer = 0;
         }
       } else if (spiderState === 'venom_spiral') {
         legCycle += dt * 20;
         spiralEmitTimer -= dt;
-        spiralAngle += dt * (phase === 2 ? 3.8 : 2.9);
+        spiralAngle += dt * (phase === 2 ? 3.2 : 2.5);
         if (spiralEmitTimer <= 0) {
-          spiralEmitTimer = phase === 2 ? 0.13 : 0.17;
-          const arms = phase === 2 ? 3 : 2;
-          const nSpd = phase === 2 ? 255 : 218;
+          spiralEmitTimer = phase === 2 ? 0.22 : 0.26;
+          const arms = 2;
+          const nSpd = phase === 2 ? 175 : 155;
           for (let a = 0; a < arms; a++) {
             const ang = spiralAngle + (a * Math.PI * 2) / arms;
             needles.push({
@@ -4215,7 +4240,7 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
         }
         if (stateTimer <= 0) {
           spiderState = 'skitter';
-          stateTimer = phase === 2 ? 0.65 : 0.85;
+          stateTimer = phase === 2 ? 1.1 : 1.3;
         }
       } else if (spiderState === 'web_tether_windup') {
         legCycle += dt * 10;
@@ -4225,22 +4250,22 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
             const midX = (tl.x1 + tl.x2) * 0.48;
             const midY = (tl.y1 + tl.y2) * 0.48;
             if (midY > 230 && midY < worldH - 40) {
-              webPuddles.push({ x: Math.max(40, Math.min(worldW - 40, midX)), y: midY, r: 34, life: 4.5 });
+              webPuddles.push({ x: Math.max(40, Math.min(worldW - 40, midX)), y: midY, r: 30, life: 3.2 });
             }
           }
           sfx.cageShatter();
           g.shake.add(0.28);
           spiderState = 'web_tether_snap';
-          stateTimer = 0.24;
+          stateTimer = 0.22;
         }
       } else if (spiderState === 'web_tether_snap') {
         for (const tl of tetherLines) {
-          if (tl.active && invuln <= 0 && distToSegment(px, py, tl.x1, tl.y1, tl.x2, tl.y2) < 16) {
+          if (tl.active && invuln <= 0 && distToSegment(px, py, tl.x1, tl.y1, tl.x2, tl.y2) < 13) {
             if (!g.tryAbsorbArmorHit?.()) {
               lives--;
               sfx.hit();
             }
-            invuln = 1.1;
+            invuln = 1.65;
             g.shake.add(0.45);
             g.particles.burst(px - cam.x, py - cam.y, '#fb7185', 14);
           }
@@ -4248,11 +4273,11 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
         if (stateTimer <= 0) {
           tetherLines.length = 0;
           spiderState = 'skitter';
-          stateTimer = phase === 2 ? 0.70 : 0.88;
+          stateTimer = phase === 2 ? 1.15 : 1.35;
         }
       } else if (spiderState === 'cocoon') {
         if (stateTimer <= 0) {
-          const count = phase === 2 ? 2 : 1;
+          const count = 1;
           for (let k = 0; k < count; k++) {
             const tx = 84 + Math.random() * (worldW - 168);
             const ty = 260 + Math.random() * (worldH - 360);
@@ -4260,151 +4285,149 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
             cocoons.push({
               x: bx,
               y: by + 16,
-              vx: Math.cos(ang) * 280,
-              vy: Math.sin(ang) * 280,
+              vx: Math.cos(ang) * 230,
+              vy: Math.sin(ang) * 230,
               targetX: tx,
               targetY: ty,
               landed: false,
-              hatchTimer: 1.15,
+              hatchTimer: 1.85,
             });
           }
           sfx.knock();
           spiderState = 'skitter';
-          stateTimer = phase === 2 ? 0.72 : 0.92;
+          stateTimer = phase === 2 ? 1.15 : 1.35;
         }
       } else if (spiderState === 'silk_prison') {
         if (stateTimer <= 0) {
           // Ring of sticky web orbs closing around player's quadrant
-          const cnt = phase === 2 ? 6 : 4;
+          const cnt = phase === 2 ? 4 : 3;
           for (let k = 0; k < cnt; k++) {
             const ang = (k * Math.PI * 2) / cnt;
-            const tx = Math.max(55, Math.min(worldW - 55, px + Math.cos(ang) * 90));
-            const ty = Math.max(255, Math.min(worldH - 55, py + Math.sin(ang) * 90));
+            const tx = Math.max(55, Math.min(worldW - 55, px + Math.cos(ang) * 95));
+            const ty = Math.max(255, Math.min(worldH - 55, py + Math.sin(ang) * 95));
             const fireAng = Math.atan2(ty - by, tx - bx);
             webOrbs.push({
               x: bx,
               y: by + 16,
-              vx: Math.cos(fireAng) * 355,
-              vy: Math.sin(fireAng) * 355,
+              vx: Math.cos(fireAng) * 255,
+              vy: Math.sin(fireAng) * 255,
               targetY: ty,
             });
           }
           sfx.throwKnife();
           spiderState = 'skitter';
-          stateTimer = phase === 2 ? 0.72 : 0.92;
+          stateTimer = phase === 2 ? 1.15 : 1.35;
         }
       } else if (spiderState === 'leg_slam') {
         legCycle += dt * 18;
         if (stateTimer <= 0) {
           sfx.hit();
           g.shake.add(0.5);
-          shockRings.push({ x: bx, y: by, r: 24, maxR: 220, life: 0.46, maxLife: 0.46 });
-          const bolts = phase === 2 ? 14 : 10;
+          shockRings.push({ x: bx, y: by, r: 24, maxR: 200, life: 0.46, maxLife: 0.46 });
+          const bolts = phase === 2 ? 10 : 7;
           for (let k = 0; k < bolts; k++) {
             const a = (k * Math.PI * 2) / bolts;
             needles.push({
               x: bx,
               y: by + 10,
-              vx: Math.cos(a) * 235,
-              vy: Math.sin(a) * 235,
+              vx: Math.cos(a) * 170,
+              vy: Math.sin(a) * 170,
               venom: k % 2 === 0,
             });
           }
           spiderState = 'skitter';
-          stateTimer = phase === 2 ? 0.7 : 0.9;
+          stateTimer = phase === 2 ? 1.15 : 1.35;
         }
       } else if (spiderState === 'acid_rain') {
         if (stateTimer <= 0) {
-          const drops = phase === 2 ? 7 : 5;
+          const drops = phase === 2 ? 5 : 4;
           for (let k = 0; k < drops; k++) {
             const rx = 80 + ((k + 0.5) / drops) * (worldW - 160);
             needles.push({
               x: rx,
               y: 120,
-              vx: (Math.random() - 0.5) * 45,
-              vy: 265 + (k % 2) * 35,
+              vx: (Math.random() - 0.5) * 30,
+              vy: 190 + (k % 2) * 25,
               venom: true,
             });
           }
           sfx.throwKnife();
           spiderState = 'skitter';
-          stateTimer = phase === 2 ? 0.65 : 0.85;
+          stateTimer = phase === 2 ? 1.1 : 1.3;
         }
       } else if (spiderState === 'brood_swarm') {
         if (stateTimer <= 0) {
-          const count = phase === 2 ? 4 : 3;
+          const count = phase === 2 ? 3 : 2;
           for (let s = 0; s < count; s++) {
             spiderlings.push({
               x: bx + (s - (count - 1) / 2) * 36,
               y: by + 28,
-              hp: 2,
+              hp: 1,
               phase: s * 1.1,
             });
           }
           sfx.cageShatter();
           spiderState = 'skitter';
-          stateTimer = phase === 2 ? 0.75 : 0.95;
+          stateTimer = phase === 2 ? 1.2 : 1.4;
         }
       } else if (spiderState === 'flank_rush') {
         const dx = rushTargetX - bx;
-        const step = Math.sign(dx) * Math.min(Math.abs(dx), (phase === 2 ? 520 : 410) * dt);
+        const step = Math.sign(dx) * Math.min(Math.abs(dx), (phase === 2 ? 340 : 280) * dt);
         bx += step;
         legCycle += Math.abs(step) * 0.22;
         rushShotTimer -= dt;
         rushPuddleTimer -= dt;
         if (rushShotTimer <= 0) {
-          rushShotTimer = phase === 2 ? 0.22 : 0.28;
+          rushShotTimer = phase === 2 ? 0.42 : 0.48;
           const aim = Math.atan2(py - by, px - bx);
-          for (const spread of [-0.16, 0, 0.16]) {
-            needles.push({
-              x: bx,
-              y: by + 18,
-              vx: Math.cos(aim + spread) * (phase === 2 ? 275 : 235),
-              vy: Math.sin(aim + spread) * (phase === 2 ? 275 : 235),
-            });
-          }
+          needles.push({
+            x: bx,
+            y: by + 18,
+            vx: Math.cos(aim) * (phase === 2 ? 195 : 170),
+            vy: Math.sin(aim) * (phase === 2 ? 195 : 170),
+          });
           sfx.throwKnife();
         }
         if (rushPuddleTimer <= 0) {
-          rushPuddleTimer = 0.34;
-          webPuddles.push({ x: bx, y: Math.min(worldH - 70, by + 110), r: 34, life: 4.5 });
+          rushPuddleTimer = 0.52;
+          webPuddles.push({ x: bx, y: Math.min(worldH - 70, by + 110), r: 30, life: 3.2 });
         }
         if (Math.abs(dx) < 8 || stateTimer <= 0) {
           spiderState = 'skitter';
-          stateTimer = phase === 2 ? 0.65 : 0.85;
+          stateTimer = phase === 2 ? 1.15 : 1.35;
         }
       } else if (spiderState === 'pounce_windup') {
         legCycle += dt * 14;
         if (stateTimer <= 0) {
           spiderState = 'pounce_slam';
-          stateTimer = 0.42;
+          stateTimer = 0.52;
           sfx.jump();
         }
       } else if (spiderState === 'pounce_slam') {
-        const t = 1 - Math.max(0, stateTimer) / 0.42;
+        const t = 1 - Math.max(0, stateTimer) / 0.52;
         bx = pounceStartX + (pounceTargetX - pounceStartX) * t;
         by = pounceStartY + (pounceTargetY - pounceStartY) * t;
         if (stateTimer <= 0) {
           sfx.hit();
           g.shake.add(0.45);
           g.particles.burst(bx - cam.x, by - cam.y, '#f472b6', 20);
-          shockRings.push({ x: bx, y: by, r: 22, maxR: 150, life: 0.38, maxLife: 0.38 });
-          const ringCount = phase === 2 ? 12 : 8;
+          shockRings.push({ x: bx, y: by, r: 22, maxR: 135, life: 0.38, maxLife: 0.38 });
+          const ringCount = phase === 2 ? 8 : 6;
           for (let k = 0; k < ringCount; k++) {
             const ang = (k * Math.PI * 2) / ringCount;
             needles.push({
               x: bx,
               y: by,
-              vx: Math.cos(ang) * (phase === 2 ? 215 : 190),
-              vy: Math.sin(ang) * (phase === 2 ? 215 : 190),
+              vx: Math.cos(ang) * (phase === 2 ? 165 : 145),
+              vy: Math.sin(ang) * (phase === 2 ? 165 : 145),
             });
           }
-          if (invuln <= 0 && Math.hypot(px - bx, py - by) < 66) {
+          if (invuln <= 0 && Math.hypot(px - bx, py - by) < 52) {
             if (!g.tryAbsorbArmorHit?.()) {
               lives--;
               sfx.hit();
             }
-            invuln = 1.15;
+            invuln = 1.75;
             g.particles.burst(px - cam.x, py - cam.y, '#fb7185', 14);
           }
           if (pounceChainLeft > 0) {
@@ -4414,10 +4437,10 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
             pounceTargetX = Math.max(92, Math.min(worldW - 92, px));
             pounceTargetY = Math.max(255, Math.min(worldH - 115, py));
             spiderState = 'pounce_windup';
-            stateTimer = 0.42;
+            stateTimer = 0.72;
           } else {
             spiderState = 'skitter';
-            stateTimer = phase === 2 ? 0.78 : 1.0;
+            stateTimer = phase === 2 ? 1.2 : 1.45;
           }
         }
       }
@@ -4434,25 +4457,25 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
         const w = webOrbs[i];
         w.x += w.vx * dt;
         w.y += w.vy * dt;
-        if (Math.hypot(w.x - px, w.y - py) < 28 && canBossShieldBlock(bossShield, 'web_orb')) {
+        if (Math.hypot(w.x - px, w.y - py) < 30 && canBossShieldBlock(bossShield, 'web_orb')) {
           bossShield.blockedCount++;
           sfx.armorBlock();
           g.particles.burst(w.x - cam.x, w.y - cam.y, '#7dd3fc', 10);
           webOrbs.splice(i, 1);
           continue;
         }
-        if (invuln <= 0 && Math.hypot(w.x - px, w.y - py) < 20) {
+        if (invuln <= 0 && Math.hypot(w.x - px, w.y - py) < 17) {
           if (!g.tryAbsorbArmorHit?.()) {
             lives--;
             sfx.hit();
           }
-          invuln = 1.1;
+          invuln = 1.65;
           g.shake.add(0.4);
           webOrbs.splice(i, 1);
           continue;
         }
         if (w.y >= w.targetY || w.y > worldH - 30) {
-          webPuddles.push({ x: w.x, y: w.y, r: 40, life: 5.5 });
+          webPuddles.push({ x: w.x, y: w.y, r: 34, life: 3.6 });
           g.particles.burst(w.x - cam.x, w.y - cam.y, '#fdf2f8', 8);
           webOrbs.splice(i, 1);
         }
@@ -4474,12 +4497,12 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
         } else {
           cc.hatchTimer -= dt;
           if (cc.hatchTimer <= 0) {
-            const count = phase === 2 ? 3 : 2;
+            const count = phase === 2 ? 2 : 1;
             for (let s = 0; s < count; s++) {
               spiderlings.push({
                 x: cc.x + (s - 0.5) * 20,
                 y: cc.y + (Math.random() - 0.5) * 14,
-                hp: 3,
+                hp: 1,
                 phase: Math.random() * Math.PI * 2,
               });
             }
@@ -4493,14 +4516,14 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
       for (let i = spiderlings.length - 1; i >= 0; i--) {
         const sp = spiderlings[i];
         const ang = Math.atan2(py - sp.y, px - sp.x);
-        sp.x += Math.cos(ang) * (phase === 2 ? 132 : 108) * dt;
-        sp.y += Math.sin(ang) * (phase === 2 ? 132 : 108) * dt;
-        if (invuln <= 0 && Math.hypot(sp.x - px, sp.y - py) < 22) {
+        sp.x += Math.cos(ang) * (phase === 2 ? 92 : 76) * dt;
+        sp.y += Math.sin(ang) * (phase === 2 ? 92 : 76) * dt;
+        if (invuln <= 0 && Math.hypot(sp.x - px, sp.y - py) < 20) {
           if (!g.tryAbsorbArmorHit?.()) {
             lives--;
             sfx.hit();
           }
-          invuln = 1.05;
+          invuln = 1.65;
           g.shake.add(0.4);
           spiderlings.splice(i, 1);
         }
@@ -4510,19 +4533,19 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
         const n = needles[i];
         n.x += n.vx * dt;
         n.y += n.vy * dt;
-        if (Math.hypot(n.x - px, n.y - py) < 28 && canBossShieldBlock(bossShield, 'needle')) {
+        if (Math.hypot(n.x - px, n.y - py) < 30 && canBossShieldBlock(bossShield, 'needle')) {
           bossShield.blockedCount++;
           sfx.armorBlock();
           g.particles.burst(n.x - cam.x, n.y - cam.y, '#7dd3fc', 8);
           needles.splice(i, 1);
           continue;
         }
-        if (invuln <= 0 && Math.hypot(n.x - px, n.y - py) < 18) {
+        if (invuln <= 0 && Math.hypot(n.x - px, n.y - py) < 16) {
           if (!g.tryAbsorbArmorHit?.()) {
             lives--;
             sfx.hit();
           }
-          invuln = 1.1;
+          invuln = 1.65;
           g.shake.add(0.4);
           needles.splice(i, 1);
           continue;
@@ -4691,6 +4714,10 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
         c.stroke();
       }
 
+      for (const hh of healHearts) {
+        drawHeartShape(c, hh.x, hh.y + Math.sin(elapsed * 5) * 3, 13, '#4ade80');
+      }
+
       for (const sp of spiderlings) {
         drawDetailedSpiderEnemy(c, sp.x, sp.y, elapsed + sp.phase, 0.78);
       }
@@ -4731,7 +4758,7 @@ export function createSpiderBossGame(ctx: MiniGameContext): MiniGameInstance {
 
       const slamLift =
         spiderState === 'pounce_slam'
-          ? Math.sin((1 - Math.max(0, stateTimer) / 0.42) * Math.PI)
+          ? Math.sin((1 - Math.max(0, stateTimer) / 0.52) * Math.PI)
           : spiderState === 'pounce_windup'
           ? 0.25
           : 0;

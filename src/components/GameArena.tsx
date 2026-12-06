@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { CHARACTERS } from '../data/characters';
 import { LEVELS } from '../data/levels';
-import { SHOP_WEAPONS, WEAPON_ENABLED_LEVEL_IDS, WEAPONS_BY_ID } from '../data/weapons';
+import { ARMORS_BY_ID, SHOP_WEAPONS, WEAPON_ENABLED_LEVEL_IDS, WEAPONS_BY_ID } from '../data/weapons';
 import { createMiniGame } from '../game/engine';
 import { getArenaDimensions } from '../game/engine/helpers';
 import { InputState, MiniGameInstance } from '../game/engine/types';
@@ -89,7 +89,6 @@ export const GameArena: React.FC<GameArenaProps> = ({
   unlockedWeapons,
   equippedWeapon,
   equippedArmor,
-  armorDurability,
   armorMaxDurability,
   equippedPet,
   inventory,
@@ -100,7 +99,6 @@ export const GameArena: React.FC<GameArenaProps> = ({
   onSelectWeapon,
   onChangeControlMode,
   onCollectStars,
-  onDamageArmor,
   onConsumeItem,
   onDismissWeaponHint,
   onWinLevel,
@@ -112,7 +110,7 @@ export const GameArena: React.FC<GameArenaProps> = ({
 }) => {
   const level = LEVELS.find((l) => l.id === levelId) || LEVELS[0];
   const isBoss = level.id === 10 || level.id === 15 || level.id === 20;
-  const initialHearts = isBoss || level.id === 16 ? 5 : 3;
+  const initialHearts = isBoss || level.id === 19 ? 7 : level.id === 17 ? 6 : level.id === 16 ? 5 : 3;
   const [arenaDims, setArenaDims] = useState(() =>
     getArenaDimensions(
       typeof window !== 'undefined' ? window.innerWidth : 420,
@@ -173,11 +171,15 @@ export const GameArena: React.FC<GameArenaProps> = ({
   const equippedWeaponRef = useRef<WeaponId>(equippedWeapon);
   const unlockedWeaponsRef = useRef<WeaponId[]>(unlockedWeapons);
 
-  // Live armor & item refs for 60fps loop
+  // Live per-round armor & item refs for 60fps loop (armor auto-restores after each round)
+  const initialRoundArmor = equippedArmor
+    ? (ARMORS_BY_ID[equippedArmor]?.maxDurability ?? armorMaxDurability)
+    : 0;
+  const [runArmorDurability, setRunArmorDurability] = useState<number>(initialRoundArmor);
   const armorStateRef = useRef({
     hasArmor: equippedArmor !== null,
-    current: armorDurability,
-    max: armorMaxDurability,
+    current: initialRoundArmor,
+    max: initialRoundArmor,
   });
   const equippedPetRef = useRef<PetId | null>(equippedPet);
   const usedItemQueueRef = useRef<ShopItemId[]>([]);
@@ -192,12 +194,16 @@ export const GameArena: React.FC<GameArenaProps> = ({
   }, [unlockedWeapons]);
 
   useEffect(() => {
+    const maxDur = equippedArmor
+      ? (ARMORS_BY_ID[equippedArmor]?.maxDurability ?? armorMaxDurability)
+      : 0;
     armorStateRef.current = {
       hasArmor: equippedArmor !== null,
-      current: armorDurability,
-      max: armorMaxDurability,
+      current: maxDur,
+      max: maxDur,
     };
-  }, [equippedArmor, armorDurability, armorMaxDurability]);
+    setRunArmorDurability(maxDur);
+  }, [levelId, runSeed, equippedArmor, armorMaxDurability]);
 
   useEffect(() => {
     equippedPetRef.current = equippedPet;
@@ -260,7 +266,6 @@ export const GameArena: React.FC<GameArenaProps> = ({
     onAttemptLevel,
     onCollectStars,
     onSelectWeapon,
-    onDamageArmor,
     onConsumeItem,
   });
   const activeTimeRef = useRef(0);
@@ -298,7 +303,6 @@ export const GameArena: React.FC<GameArenaProps> = ({
       onAttemptLevel,
       onCollectStars,
       onSelectWeapon,
-      onDamageArmor,
       onConsumeItem,
     };
   }, [
@@ -306,7 +310,6 @@ export const GameArena: React.FC<GameArenaProps> = ({
     onAttemptLevel,
     onCollectStars,
     onSelectWeapon,
-    onDamageArmor,
     onConsumeItem,
   ]);
 
@@ -405,7 +408,7 @@ export const GameArena: React.FC<GameArenaProps> = ({
 
   useEffect(() => {
     const boss = level.id === 10 || level.id === 15 || level.id === 20;
-    const hearts = boss || level.id === 16 ? 5 : 3;
+    const hearts = boss || level.id === 19 ? 7 : level.id === 17 ? 6 : level.id === 16 ? 5 : 3;
     setPlayState('playing');
     setLoseReason('');
     setFinalScore(0);
@@ -497,17 +500,27 @@ export const GameArena: React.FC<GameArenaProps> = ({
       get activeId() {
         return equippedWeaponRef.current;
       },
-      fireAndConsume(): WeaponId {
+      fireAndConsume(): WeaponId | null {
         const id = equippedWeaponRef.current;
         const meta = WEAPONS_BY_ID[id];
-        if (!meta || meta.mode === 'unlimited') return 'poop_basic';
+        if (!meta || meta.mode === 'unlimited') return id;
         const left = runWeaponChargesRef.current[id] ?? 0;
         if (left <= 0) {
           const fallback = pickFallbackWeapon(id);
+          const fallbackMeta = WEAPONS_BY_ID[fallback];
+          if (
+            fallback === id ||
+            (fallbackMeta &&
+              fallbackMeta.mode !== 'unlimited' &&
+              (runWeaponChargesRef.current[fallback] ?? 0) <= 0)
+          ) {
+            syncWeaponHudLabel(id);
+            return null;
+          }
           equippedWeaponRef.current = fallback;
           callbacksRef.current.onSelectWeapon(fallback);
           syncWeaponHudLabel(fallback);
-          return fallback === 'poop_basic' ? 'poop_basic' : fallback;
+          return fallback;
         }
         if (meta.mode === 'shots') {
           const next = Math.max(0, left - 1);
@@ -515,9 +528,18 @@ export const GameArena: React.FC<GameArenaProps> = ({
           syncWeaponHudLabel(id);
           if (next <= 0) {
             const fallback = pickFallbackWeapon(id);
-            equippedWeaponRef.current = fallback;
-            callbacksRef.current.onSelectWeapon(fallback);
-            syncWeaponHudLabel(fallback);
+            if (fallback !== id) {
+              const fallbackMeta = WEAPONS_BY_ID[fallback];
+              if (
+                !fallbackMeta ||
+                fallbackMeta.mode === 'unlimited' ||
+                (runWeaponChargesRef.current[fallback] ?? 0) > 0
+              ) {
+                equippedWeaponRef.current = fallback;
+                callbacksRef.current.onSelectWeapon(fallback);
+                syncWeaponHudLabel(fallback);
+              }
+            }
           }
         }
         return id;
@@ -561,7 +583,7 @@ export const GameArena: React.FC<GameArenaProps> = ({
         const a = armorStateRef.current;
         if (!a.hasArmor || a.current <= 0) return false;
         a.current = Math.max(0, a.current - 1);
-        callbacksRef.current.onDamageArmor(1);
+        setRunArmorDurability(a.current);
         if (a.current === 0) {
           sfx.armorBreak();
         } else {
@@ -830,7 +852,7 @@ export const GameArena: React.FC<GameArenaProps> = ({
     ((inventory?.bomb ?? 0) > 0 ||
       (inventory?.medkit ?? 0) > 0 ||
       (inventory?.turret ?? 0) > 0);
-  const armorBroken = equippedArmor !== null && armorDurability <= 0;
+  const armorBroken = equippedArmor !== null && runArmorDurability <= 0;
 
   const npcSpeakerName = npcDialogue
     ? npcDialogue.charId === 'benzi' && !simonRescued
@@ -943,10 +965,18 @@ export const GameArena: React.FC<GameArenaProps> = ({
                   ? 'bg-[#7f1d1d] border-[#f87171] text-[#fecaca]'
                   : 'bg-[#334155] border-[#94a3b8]/50 text-[#e2e8f0]'
               }`}
-              title={armorBroken ? 'Броня сломана — почини в магазине!' : 'Прочность брони'}
+              title={
+                armorBroken
+                  ? 'Броня сломана в этом раунде — восстановится после боя!'
+                  : 'Прочность брони на этот раунд'
+              }
             >
               <Shield className="w-3 h-3 shrink-0" />
-              <span>{armorBroken ? 'Сломана' : `${armorDurability}/${armorMaxDurability}`}</span>
+              <span>
+                {armorBroken
+                  ? 'Сломана'
+                  : `${runArmorDurability}/${armorStateRef.current.max || armorMaxDurability}`}
+              </span>
             </div>
           )}
 
@@ -1806,7 +1836,7 @@ export const GameArena: React.FC<GameArenaProps> = ({
               </p>
             </div>
 
-            {(recommendShop || armorBroken) && (
+            {recommendShop && (
               <div
                 data-testid="gameover-shop-tip"
                 className="rounded-2xl bg-[#fff3d6] border-2 border-[#f59e0b] p-3 text-left space-y-2"
@@ -1814,11 +1844,9 @@ export const GameArena: React.FC<GameArenaProps> = ({
                 <div className="flex items-center gap-2 text-xs font-extrabold text-[#9a460f]">
                   <AlertTriangle className="w-4 h-4 shrink-0 text-[#d97706]" />
                   <span>
-                    {armorBroken
-                      ? 'Твоя броня сломана! Зайди в магазин для ремонта.'
-                      : showWeaponSwitcher
-                        ? 'Трудный бой! Усилься в Магазине (пушки, броня, турели, питомец)!'
-                        : 'Трудный бой! Возьми в Магазине броню, аптечку, турель или питомца!'}
+                    {showWeaponSwitcher
+                      ? 'Трудный бой! Усилься в Магазине (пушки, броня, турели, питомец)!'
+                      : 'Трудный бой! Возьми в Магазине броню, аптечку, турель или питомца!'}
                   </span>
                 </div>
                 <button

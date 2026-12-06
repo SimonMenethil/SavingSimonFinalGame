@@ -7,18 +7,23 @@ import {
   isCharacterUnlocked,
 } from '../data/characters';
 import { LEVELS } from '../data/levels';
-import { SHOP_ARMORS, SHOP_ITEMS, SHOP_PETS, SHOP_WEAPONS, WEAPONS_BY_ID } from '../data/weapons';
+import { ARMORS_BY_ID, SHOP_ARMORS, SHOP_ITEMS, SHOP_PETS, SHOP_WEAPONS, WEAPONS_BY_ID } from '../data/weapons';
 import {
   addStarCoins,
+  applyArmorDamage,
   applyLevelAttempt,
   applyLevelWin,
   canPurchaseWeapon,
   createDefaultSaveData,
+  equipArmor,
   equipWeapon,
+  getArmorRepairCost,
   getLevelMaxHearts,
+  isArmorBroken,
   isBossLevelId,
   isWeaponEnabledLevelId,
   PRESET_AVATARS,
+  purchaseArmor,
   purchaseWeapon,
   recommendedShopUsesWeapons,
   shouldRecommendShop,
@@ -376,24 +381,36 @@ test('isAutomaticWeapon identifies hold-to-fire weapons and shouldRecommendShop 
   assert.equal(shouldRecommendShop(save, 16), false);
 });
 
-test('paid weapons enforce increased shot/duration caps, minigun uses bullet counter, and levels 6/7/11 disable weapons', () => {
-  assert.equal(WEAPONS_BY_ID.poop_basic.mode, 'unlimited');
-  assert.equal(WEAPONS_BY_ID.minigun.mode, 'shots');
-  assert.equal(WEAPONS_BY_ID.minigun.amount, 180);
-  assert.equal(WEAPONS_BY_ID.flamethrower.mode, 'duration');
-  assert.equal(WEAPONS_BY_ID.flamethrower.amount, 32);
+test('poop_basic has 1 shot per round, all other weapons are unlimited, armor restores automatically, and levels 6/7/11 disable weapons', () => {
+  assert.equal(WEAPONS_BY_ID.poop_basic.mode, 'shots');
+  assert.equal(WEAPONS_BY_ID.poop_basic.amount, 1);
 
   for (const w of SHOP_WEAPONS) {
     if (w.id === 'poop_basic') {
-      assert.equal(w.mode, 'unlimited');
-    } else if (w.id === 'flamethrower') {
-      assert.equal(w.mode, 'duration');
-      assert.ok(w.amount >= 30);
+      assert.equal(w.mode, 'shots');
+      assert.equal(w.amount, 1);
     } else {
-      assert.equal(w.mode, 'shots', `${w.id} should use shot counter`);
-      assert.ok(w.amount >= 18, `${w.id} should have generous shot count`);
+      assert.equal(w.mode, 'unlimited', `${w.id} should have infinite ammo`);
+      assert.equal(w.amount, 0, `${w.id} should use 0 amount when unlimited`);
     }
   }
+
+  for (const armor of SHOP_ARMORS) {
+    assert.equal(armor.repairCost, 0, `${armor.id} should not require repair cost`);
+  }
+
+  let armorSave = addStarCoins(createDefaultSaveData(), 100);
+  armorSave = purchaseArmor(armorSave, 'leather_vest');
+  assert.equal(armorSave.armorDurability, ARMORS_BY_ID.leather_vest.maxDurability);
+  armorSave = applyArmorDamage(armorSave, 99);
+  assert.equal(armorSave.armorDurability, ARMORS_BY_ID.leather_vest.maxDurability);
+  assert.equal(isArmorBroken(armorSave), false);
+  assert.equal(getArmorRepairCost(armorSave), 0);
+  armorSave = equipArmor(
+    { ...armorSave, armorDurability: 0, armorDurabilityById: { leather_vest: 0 } },
+    'leather_vest'
+  );
+  assert.equal(armorSave.armorDurability, ARMORS_BY_ID.leather_vest.maxDurability);
 
   for (const id of [10, 15, 16, 17, 19, 20]) {
     assert.equal(isWeaponEnabledLevelId(id), true, `Level ${id} should enable weapons`);

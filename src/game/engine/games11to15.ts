@@ -2650,8 +2650,8 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
   let introWarnPlayed = false;
   let phaseTransitionTimer = 0;
   let flagRipProgress = 0;
-  const maxLives = 5;
-  let lives = 5;
+  const maxLives = 7;
+  let lives = 7;
   let invuln = 0;
   let hitFlash = 0;
   let elapsed = 0;
@@ -2751,6 +2751,17 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
   const razors: RazorBoomerang[] = [];
   const minions: DaddyMinion[] = [];
   const skyDrops: SkyHeartDrop[] = [];
+  const healHearts: { x: number; y: number; life: number }[] = [];
+  let healSpawnCd = 11.5;
+
+  function spawnHealHeart(hx?: number, hy?: number) {
+    if (healHearts.length >= 2) return;
+    healHearts.push({
+      x: hx ?? 120 + Math.random() * (worldW - 240),
+      y: hy ?? 290 + Math.random() * (worldH - 360),
+      life: 14,
+    });
+  }
 
   function drawRazorBlade(
     c: CanvasRenderingContext2D,
@@ -2994,14 +3005,14 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
       const ptr = toWorldCoords(cam, input.pointerX, input.pointerY);
       const move = getMoveAxis(input);
       if (Math.hypot(move.x, move.y) > 0.05) {
-        px += move.x * 320 * dt;
-        py += move.y * 320 * dt;
+        px += move.x * 345 * dt;
+        py += move.y * 345 * dt;
       } else if (input.pointerDown) {
         const dx = ptr.x - px;
         const dy = ptr.y - py;
         const d = Math.hypot(dx, dy);
         if (d > 6) {
-          const step = Math.min(d, 325 * dt);
+          const step = Math.min(d, 345 * dt);
           px += (dx / d) * step;
           py += (dy / d) * step;
         }
@@ -3031,7 +3042,7 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
           r: 38,
           isBoss: true,
           onHit(dmg, hx, hy) {
-            bossHp = Math.max(0, bossHp - dmg * 3.2);
+            bossHp = Math.max(0, bossHp - dmg * 3.8);
             hitFlash = 0.12;
             camParticles.burst(hx, hy, '#a16207', 10);
           },
@@ -3040,9 +3051,9 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
           id: 500 + idx,
           x: m.x,
           y: m.y,
-          r: 16,
+          r: 17,
           onHit(dmg: number) {
-            m.hp -= dmg * 1.4;
+            m.hp -= dmg * 1.6;
           },
         })),
       ];
@@ -3060,9 +3071,7 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
       );
 
       // Action fires equipped Shop Weapon!
-      const activeId = g.weapon?.activeId ?? 'poop_basic';
-      const isAuto = isAutomaticWeapon(activeId);
-      if ((isActionPressed(input) || (isAuto && isActionHeld(input))) && fireCd <= 0) {
+      if ((isActionPressed(input) || isActionHeld(input)) && fireCd <= 0) {
         let tx = bx;
         let ty = by;
         if (input.pointerJustPressed || input.pointerDown) {
@@ -3087,10 +3096,28 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
         fireCd = getWeaponFireCooldown(used);
       }
 
-      // Muzhlan 2-Phase AI (8-move ranged & arcane arsenal — zero dash/lunge!)
+      healSpawnCd -= dt;
+      if (healSpawnCd <= 0) {
+        healSpawnCd = 11.5;
+        if (lives < maxLives) spawnHealHeart();
+      }
+      for (let i = healHearts.length - 1; i >= 0; i--) {
+        const hh = healHearts[i];
+        hh.life -= dt;
+        if (Math.hypot(hh.x - px, hh.y - py) < 28) {
+          if (lives < maxLives) lives++;
+          sfx.heal();
+          camParticles.burst(hh.x, hh.y, '#4ade80', 14);
+          healHearts.splice(i, 1);
+          continue;
+        }
+        if (hh.life <= 0) healHearts.splice(i, 1);
+      }
+
+      // Muzhlan 2-Phase AI (8-move ranged & arcane arsenal — eased for mobile)
       stateTimer -= dt;
       if (bossAction === 'patrol') {
-        const spd = phase === 1 ? 148 : 204;
+        const spd = phase === 1 ? 102 : 140;
         bx += bossDir * spd * dt;
         if (bx < 110) {
           bx = 110;
@@ -3105,112 +3132,110 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
           cycleStep++;
           if (moveKind === 'staff_slam') {
             bossAction = 'staff_slam';
-            stateTimer = phase === 2 ? 0.36 : 0.46;
+            stateTimer = phase === 2 ? 0.62 : 0.75;
             staffRaise = 1;
           } else if (moveKind === 'toss_ball') {
             bossAction = 'toss_ball';
-            stateTimer = 0.34;
+            stateTimer = 0.52;
           } else if (moveKind === 'ring_nova') {
             bossAction = 'ring_nova';
-            stateTimer = 0.42;
+            stateTimer = 0.65;
             staffRaise = 1;
           } else if (moveKind === 'perfume_wave') {
             bossAction = 'perfume_wave';
-            perfumeWavesLeft = phase === 2 ? 4 : 3;
-            perfumeWaveTimer = 0.28;
+            perfumeWavesLeft = phase === 2 ? 3 : 2;
+            perfumeWaveTimer = 0.42;
             stateTimer = phase === 2 ? 1.4 : 1.1;
             staffRaise = 1;
             sfx.bossWarning();
           } else if (moveKind === 'throw_razor' && hasRazorInHand) {
             bossAction = 'throw_razor';
-            stateTimer = 0.35;
+            stateTimer = 0.55;
           } else if (moveKind === 'pillow_barrage') {
             bossAction = 'pillow_barrage';
-            stateTimer = 0.44;
-            const dropCount = phase === 2 ? 6 : 4;
+            stateTimer = 0.6;
+            const dropCount = phase === 2 ? 4 : 3;
             for (let d = 0; d < dropCount; d++) {
               skyDrops.push({
                 x: d === 0 ? px : 84 + Math.random() * (worldW - 168),
                 y: d === 0 ? py : 275 + Math.random() * (worldH - 340),
-                timer: 0.92 + d * 0.1,
-                maxTimer: 0.92 + d * 0.1,
+                timer: 1.35 + d * 0.14,
+                maxTimer: 1.35 + d * 0.14,
               });
             }
             sfx.knock();
           } else if (moveKind === 'cross_laser') {
             bossAction = 'cross_laser';
             laserWarningX = px;
-            stateTimer = phase === 2 ? 0.52 : 0.62;
+            stateTimer = phase === 2 ? 0.85 : 0.98;
             sfx.laser();
           } else {
             bossAction = 'summon';
-            stateTimer = 0.44;
+            stateTimer = 0.58;
           }
         }
       } else if (bossAction === 'staff_slam') {
         staffRaise = 1;
         if (stateTimer <= 0) {
-          const count = phase === 1 ? 8 : 11;
+          const count = phase === 1 ? 6 : 8;
           for (let k = 0; k < count; k++) {
             const ang = Math.PI * 0.12 + (k / (count - 1)) * (Math.PI * 0.76);
             staffOrbs.push({
               x: bx - 32,
               y: by - 12,
-              vx: Math.cos(ang) * (phase === 2 ? 295 : 265),
-              vy: Math.sin(ang) * (phase === 2 ? 295 : 265),
+              vx: Math.cos(ang) * (phase === 2 ? 205 : 185),
+              vy: Math.sin(ang) * (phase === 2 ? 205 : 185),
             });
           }
           sfx.laser();
           g.shake.add(0.32);
           camParticles.burst(bx - 32, by + 28, '#fbbf24', 14);
           bossAction = 'patrol';
-          stateTimer = phase === 2 ? 0.62 : 0.8;
+          stateTimer = phase === 2 ? 1.15 : 1.38;
         }
       } else if (bossAction === 'ring_nova') {
         staffRaise = 1;
         if (stateTimer <= 0) {
-          const ringCount = phase === 2 ? 12 : 8;
+          const ringCount = phase === 2 ? 9 : 6;
           for (let k = 0; k < ringCount; k++) {
             const ang = (k / ringCount) * Math.PI * 2 + elapsed;
             staffOrbs.push({
               x: bx,
               y: by,
-              vx: Math.cos(ang) * (phase === 2 ? 245 : 215),
-              vy: Math.sin(ang) * (phase === 2 ? 245 : 215),
+              vx: Math.cos(ang) * (phase === 2 ? 175 : 155),
+              vy: Math.sin(ang) * (phase === 2 ? 175 : 155),
               color: '#f472b6',
             });
           }
           const aimAng = Math.atan2(py - by, px - bx);
-          for (const off of [-0.16, 0.16]) {
-            staffOrbs.push({
-              x: bx,
-              y: by + 10,
-              vx: Math.cos(aimAng + off) * 300,
-              vy: Math.sin(aimAng + off) * 300,
-              color: '#fb7185',
-            });
-          }
+          staffOrbs.push({
+            x: bx,
+            y: by + 10,
+            vx: Math.cos(aimAng) * 205,
+            vy: Math.sin(aimAng) * 205,
+            color: '#fb7185',
+          });
           sfx.laser();
           camParticles.burst(bx, by, '#f472b6', 16);
           bossAction = 'patrol';
-          stateTimer = phase === 2 ? 0.64 : 0.82;
+          stateTimer = phase === 2 ? 1.15 : 1.38;
         }
       } else if (bossAction === 'perfume_wave') {
         staffRaise = 1;
         perfumeWaveTimer -= dt;
         if (perfumeWaveTimer <= 0 && perfumeWavesLeft > 0) {
           perfumeWavesLeft--;
-          perfumeWaveTimer = phase === 2 ? 0.28 : 0.34;
+          perfumeWaveTimer = phase === 2 ? 0.44 : 0.5;
           const waveFlip = perfumeWavesLeft % 2 === 0 ? 1 : -1;
           const baseAng = Math.atan2(py - by, px - bx) + waveFlip * 0.1;
-          const fanCount = phase === 2 ? 5 : 4;
+          const fanCount = phase === 2 ? 4 : 3;
           for (let f = 0; f < fanCount; f++) {
-            const ang = baseAng + (f - (fanCount - 1) / 2) * 0.24;
+            const ang = baseAng + (f - (fanCount - 1) / 2) * 0.28;
             staffOrbs.push({
               x: bx + waveFlip * 26,
               y: by + 8,
-              vx: Math.cos(ang) * (phase === 2 ? 278 : 245),
-              vy: Math.sin(ang) * (phase === 2 ? 278 : 245),
+              vx: Math.cos(ang) * (phase === 2 ? 195 : 170),
+              vy: Math.sin(ang) * (phase === 2 ? 195 : 170),
               color: f % 2 === 0 ? '#e879f9' : '#fb7185',
             });
           }
@@ -3219,25 +3244,25 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
         }
         if (stateTimer <= 0) {
           bossAction = 'patrol';
-          stateTimer = phase === 2 ? 0.62 : 0.78;
+          stateTimer = phase === 2 ? 1.15 : 1.35;
         }
       } else if (bossAction === 'pillow_barrage') {
         staffRaise = 1;
         if (stateTimer <= 0) {
           bossAction = 'patrol';
-          stateTimer = phase === 2 ? 0.65 : 0.82;
+          stateTimer = phase === 2 ? 1.15 : 1.38;
         }
       } else if (bossAction === 'cross_laser') {
         staffRaise = 1;
         if (stateTimer <= 0) {
           const baseAng = Math.atan2(py - by, laserWarningX - bx);
-          for (let k = -2; k <= 2; k++) {
-            const ang = baseAng + k * 0.16;
+          for (let k = -1; k <= 1; k++) {
+            const ang = baseAng + k * 0.2;
             staffOrbs.push({
               x: bx,
               y: by - 16,
-              vx: Math.cos(ang) * (phase === 2 ? 335 : 300),
-              vy: Math.sin(ang) * (phase === 2 ? 335 : 300),
+              vx: Math.cos(ang) * (phase === 2 ? 245 : 215),
+              vy: Math.sin(ang) * (phase === 2 ? 245 : 215),
               color: '#fde047',
               unblockable: true,
             });
@@ -3245,40 +3270,40 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
           sfx.megaLaser();
           g.shake.add(0.35);
           bossAction = 'patrol';
-          stateTimer = phase === 2 ? 0.68 : 0.86;
+          stateTimer = phase === 2 ? 1.2 : 1.4;
         }
       } else if (bossAction === 'toss_ball') {
         if (stateTimer <= 0) {
           const baseAng = Math.atan2(py - by, px - bx);
-          const offsets = phase === 2 ? [-0.28, 0, 0.28] : [-0.14, 0.14];
+          const offsets = phase === 2 ? [-0.22, 0.22] : [0];
           for (const off of offsets) {
             const ang = baseAng + off;
             balls.push({
               x: bx,
               y: by + 20,
-              vx: Math.cos(ang) * 280,
-              vy: Math.sin(ang) * 280,
-              bounces: 4,
+              vx: Math.cos(ang) * 215,
+              vy: Math.sin(ang) * 215,
+              bounces: 3,
               reflected: false,
               rot: 0,
             });
           }
           sfx.jump();
           bossAction = 'patrol';
-          stateTimer = phase === 2 ? 0.64 : 0.82;
+          stateTimer = phase === 2 ? 1.15 : 1.35;
         }
       } else if (bossAction === 'throw_razor') {
         if (stateTimer <= 0) {
           hasRazorInHand = false;
           const baseAng = Math.atan2(py - by, px - bx);
-          const offsets = phase === 2 ? [-0.26, 0, 0.26] : [-0.15, 0.15];
+          const offsets = phase === 2 ? [-0.22, 0.22] : [0];
           for (const off of offsets) {
             const ang = baseAng + off;
             razors.push({
               x: bx + 32,
               y: by,
-              vx: Math.cos(ang) * 365,
-              vy: Math.sin(ang) * 365,
+              vx: Math.cos(ang) * 265,
+              vy: Math.sin(ang) * 265,
               returning: false,
               age: 0,
               rot: 0,
@@ -3286,24 +3311,24 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
           }
           sfx.slice();
           bossAction = 'patrol';
-          stateTimer = phase === 2 ? 0.68 : 0.86;
+          stateTimer = phase === 2 ? 1.2 : 1.4;
         }
       } else if (bossAction === 'summon') {
         if (stateTimer <= 0) {
-          if (minions.length < 6) {
-            const count = phase === 2 ? 3 : 2;
+          if (minions.length < 4) {
+            const count = phase === 2 ? 2 : 1;
             for (let k = 0; k < count; k++) {
               minions.push({
                 x: Math.max(48, Math.min(worldW - 48, bx + (k - 0.5) * 84)),
                 y: by + 54,
-                hp: phase === 2 ? 4 : 3,
+                hp: phase === 2 ? 2 : 1,
                 phase: Math.random() * Math.PI * 2,
               });
             }
             speakOnBoss('зови меня ПАПОЧКА');
           }
           bossAction = 'patrol';
-          stateTimer = phase === 2 ? 0.72 : 0.9;
+          stateTimer = phase === 2 ? 1.25 : 1.45;
         }
       }
 
@@ -3314,10 +3339,12 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
           sfx.explosion();
           g.shake.add(0.32);
           camParticles.burst(sd.x, sd.y, '#f472b6', 16);
-          if (invuln <= 0 && Math.hypot(px - sd.x, py - sd.y) < 38) {
-            lives--;
-            invuln = 1.15;
-            sfx.hit();
+          if (invuln <= 0 && Math.hypot(px - sd.x, py - sd.y) < 34) {
+            if (!g.tryAbsorbArmorHit?.()) {
+              lives--;
+              sfx.hit();
+            }
+            invuln = 1.65;
             camParticles.burst(px, py, '#fb7185', 14);
           }
           skyDrops.splice(i, 1);
@@ -3371,7 +3398,7 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
         }
 
         if (bl.reflected && Math.hypot(bl.x - bx, bl.y - by) < 46) {
-          bossHp = Math.max(0, bossHp - 14);
+          bossHp = Math.max(0, bossHp - 24);
           hitFlash = 0.18;
           sfx.hit();
           g.shake.add(0.45);
@@ -3380,10 +3407,12 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
           continue;
         }
 
-        if (!bl.reflected && invuln <= 0 && Math.hypot(bl.x - px, bl.y - py) < 26) {
-          lives--;
-          invuln = 1.15;
-          sfx.hit();
+        if (!bl.reflected && invuln <= 0 && Math.hypot(bl.x - px, bl.y - py) < 22) {
+          if (!g.tryAbsorbArmorHit?.()) {
+            lives--;
+            sfx.hit();
+          }
+          invuln = 1.65;
           g.shake.add(0.45);
           balls.splice(i, 1);
           continue;
@@ -3413,7 +3442,7 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
         rz.x += rz.vx * dt;
         rz.y += rz.vy * dt;
 
-        if (canBossShieldBlock(bossShield, 'razor') && Math.hypot(rz.x - px, rz.y - py) < 32) {
+        if (canBossShieldBlock(bossShield, 'razor') && Math.hypot(rz.x - px, rz.y - py) < 34) {
           bossShield.blockedCount++;
           sfx.armorBlock();
           camParticles.burst(rz.x, rz.y, '#7dd3fc', 10);
@@ -3422,10 +3451,12 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
           continue;
         }
 
-        if (invuln <= 0 && Math.hypot(rz.x - px, rz.y - py) < 24) {
-          lives--;
-          invuln = 1.15;
-          sfx.hit();
+        if (invuln <= 0 && Math.hypot(rz.x - px, rz.y - py) < 20) {
+          if (!g.tryAbsorbArmorHit?.()) {
+            lives--;
+            sfx.hit();
+          }
+          invuln = 1.65;
           g.shake.add(0.45);
           camParticles.burst(px, py, '#fb7185', 14);
         }
@@ -3444,7 +3475,7 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
         if (
           !o.unblockable &&
           canBossShieldBlock(bossShield, 'orb') &&
-          Math.hypot(o.x - px, o.y - py) < 30
+          Math.hypot(o.x - px, o.y - py) < 32
         ) {
           bossShield.blockedCount++;
           sfx.armorBlock();
@@ -3452,10 +3483,12 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
           staffOrbs.splice(i, 1);
           continue;
         }
-        if (invuln <= 0 && Math.hypot(o.x - px, o.y - py) < 20) {
-          lives--;
-          invuln = 1.1;
-          sfx.hit();
+        if (invuln <= 0 && Math.hypot(o.x - px, o.y - py) < 17) {
+          if (!g.tryAbsorbArmorHit?.()) {
+            lives--;
+            sfx.hit();
+          }
+          invuln = 1.65;
           g.shake.add(0.4);
           staffOrbs.splice(i, 1);
           continue;
@@ -3468,13 +3501,15 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
       for (let i = minions.length - 1; i >= 0; i--) {
         const m = minions[i];
         const ang = Math.atan2(py - m.y, px - m.x);
-        const spd = phase === 2 ? 108 : 94;
+        const spd = phase === 2 ? 78 : 66;
         m.x += Math.cos(ang) * spd * dt;
         m.y += Math.sin(ang) * spd * dt;
-        if (invuln <= 0 && Math.hypot(m.x - px, m.y - py) < 24) {
-          lives--;
-          invuln = 1.15;
-          sfx.hit();
+        if (invuln <= 0 && Math.hypot(m.x - px, m.y - py) < 22) {
+          if (!g.tryAbsorbArmorHit?.()) {
+            lives--;
+            sfx.hit();
+          }
+          invuln = 1.65;
           g.shake.add(0.4);
           minions.splice(i, 1);
         }
@@ -3490,6 +3525,7 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
         g.shake.add(0.6);
         camParticles.burst(110, 195, '#ef4444', 18);
         camParticles.burst(worldW - 110, 195, '#facc15', 18);
+        spawnHealHeart(worldW * 0.5, worldH * 0.62);
         speakOnBoss('мое солнышко');
       }
 
@@ -3592,14 +3628,18 @@ export function createMuzhlanBossGame(ctx: MiniGameContext): MiniGameInstance {
         c.strokeStyle = 'rgba(253, 224, 71, 0.72)';
         c.lineWidth = 2.5;
         c.setLineDash([7, 7]);
-        for (let k = -2; k <= 2; k++) {
-          const ang = baseAng + k * 0.16;
+        for (let k = -1; k <= 1; k++) {
+          const ang = baseAng + k * 0.2;
           c.beginPath();
           c.moveTo(bx, by - 16);
           c.lineTo(bx + Math.cos(ang) * 700, by - 16 + Math.sin(ang) * 700);
           c.stroke();
         }
         c.restore();
+      }
+
+      for (const hh of healHearts) {
+        drawHeartShape(c, hh.x, hh.y + Math.sin(elapsed * 5) * 3, 13, '#4ade80');
       }
 
       // Staff Orbs

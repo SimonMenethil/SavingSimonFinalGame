@@ -31,7 +31,7 @@ export interface InputState {
 
 export interface RunWeaponController {
   readonly activeId: WeaponId;
-  fireAndConsume: () => WeaponId;
+  fireAndConsume: () => WeaponId | null;
   tick: (dt: number) => void;
 }
 

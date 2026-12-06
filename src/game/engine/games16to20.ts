@@ -148,14 +148,32 @@ export function createCrystalColiseumGame(ctx: MiniGameContext): MiniGameInstanc
     y: number;
     life: number;
   }
+  interface ColiseumHealHeart {
+    x: number;
+    y: number;
+    life: number;
+  }
 
   const enemies: ColiseumEnemy[] = [];
   const enemyBolts: EnemyBolt[] = [];
   const stars: ColiseumStar[] = [];
+  const healHearts: ColiseumHealHeart[] = [];
+
+  function spawnHealHeart(hx: number, hy: number) {
+    if (lives >= maxLives || healHearts.length >= 2) return;
+    healHearts.push({
+      x: Math.max(85, Math.min(worldW - 85, hx)),
+      y: Math.max(120, Math.min(worldH - 85, hy)),
+      life: 14,
+    });
+  }
 
   function spawnWave(w: number) {
     waveBannerTimer = 1.3;
     enemies.length = 0;
+    if (w === 3 || w === 5 || w === 7) {
+      spawnHealHeart(worldW * 0.5, worldH * 0.68);
+    }
     const specs: EnemyKind[] =
       w === 1
         ? ['knight', 'armored_pig', 'archer', 'knight', 'armored_pig']
@@ -179,16 +197,16 @@ export function createCrystalColiseumGame(ctx: MiniGameContext): MiniGameInstanc
       const sy = Math.max(115, Math.min(worldH * 0.44, 240 + Math.sin(ang) * 115));
       const hp =
         kind === 'heavy'
-          ? 14
+          ? 11
           : kind === 'chieftain'
-          ? 13
+          ? 10
           : kind === 'golem'
-          ? 9
-          : kind === 'armored_pig'
           ? 7
+          : kind === 'armored_pig'
+          ? 5
           : kind === 'knight'
-          ? 6
-          : 4;
+          ? 5
+          : 3;
       enemies.push({
         id: nextEnemyId++,
         x: sx,
@@ -199,7 +217,7 @@ export function createCrystalColiseumGame(ctx: MiniGameContext): MiniGameInstanc
         hp,
         maxHp: hp,
         hitFlash: 0,
-        aiTimer: 0.7 + idx * 0.25,
+        aiTimer: 1.0 + idx * 0.3,
         windup: 0,
         dashTx: px,
         dashTy: py,
@@ -295,7 +313,7 @@ export function createCrystalColiseumGame(ctx: MiniGameContext): MiniGameInstanc
 
       const activeId = g.weapon?.activeId ?? 'poop_basic';
       const isAuto = isAutomaticWeapon(activeId);
-      if ((isActionPressed(input) || (isAuto && isActionHeld(input))) && shootCd <= 0) {
+      if ((isActionPressed(input) || isActionHeld(input)) && shootCd <= 0) {
         let tx = px + aimX * 160;
         let ty = py + aimY * 160;
         if (enemies.length > 0) {
@@ -332,17 +350,17 @@ export function createCrystalColiseumGame(ctx: MiniGameContext): MiniGameInstanc
         en.aiTimer -= dt;
 
         if (en.kind === 'golem') {
-          en.x += Math.cos(elapsed + en.hp) * 26 * dt;
-          en.y += Math.sin(elapsed * 0.8 + en.hp) * 22 * dt;
+          en.x += Math.cos(elapsed + en.hp) * 24 * dt;
+          en.y += Math.sin(elapsed * 0.8 + en.hp) * 20 * dt;
           if (en.aiTimer <= 0) {
-            en.aiTimer = 2.0;
+            en.aiTimer = 2.45;
             for (let k = 0; k < 4; k++) {
               const a = elapsed * 1.4 + (k * Math.PI) / 2;
               enemyBolts.push({
                 x: en.x,
                 y: en.y,
-                vx: Math.cos(a) * 205,
-                vy: Math.sin(a) * 205,
+                vx: Math.cos(a) * 170,
+                vy: Math.sin(a) * 170,
                 color: '#c084fc',
               });
             }
@@ -351,15 +369,15 @@ export function createCrystalColiseumGame(ctx: MiniGameContext): MiniGameInstanc
         } else if (en.kind === 'archer') {
           const dist = Math.hypot(px - en.x, py - en.y);
           const dir = dist < 145 ? -1 : dist > 250 ? 1 : 0;
-          en.x += Math.cos(angToPlayer) * dir * 88 * dt;
-          en.y += Math.sin(angToPlayer) * dir * 88 * dt;
+          en.x += Math.cos(angToPlayer) * dir * 78 * dt;
+          en.y += Math.sin(angToPlayer) * dir * 78 * dt;
           if (en.aiTimer <= 0) {
-            en.aiTimer = 1.75;
+            en.aiTimer = 2.15;
             enemyBolts.push({
               x: en.x,
               y: en.y,
-              vx: Math.cos(angToPlayer) * 245,
-              vy: Math.sin(angToPlayer) * 245,
+              vx: Math.cos(angToPlayer) * 200,
+              vy: Math.sin(angToPlayer) * 200,
               color: '#f472b6',
             });
             sfx.throwKnife();
@@ -371,8 +389,8 @@ export function createCrystalColiseumGame(ctx: MiniGameContext): MiniGameInstanc
               en.dashing = true;
               en.aiTimer = 0.36;
               const dAng = Math.atan2(en.dashTy - en.y, en.dashTx - en.x);
-              en.vx = Math.cos(dAng) * 345;
-              en.vy = Math.sin(dAng) * 345;
+              en.vx = Math.cos(dAng) * 285;
+              en.vy = Math.sin(dAng) * 285;
               sfx.slice();
             }
           } else if (en.dashing) {
@@ -380,31 +398,31 @@ export function createCrystalColiseumGame(ctx: MiniGameContext): MiniGameInstanc
             en.y += en.vy * dt;
             if (en.aiTimer <= 0) {
               en.dashing = false;
-              en.aiTimer = 1.4;
+              en.aiTimer = 1.65;
             }
           } else {
-            en.x += Math.cos(angToPlayer) * (en.kind === 'armored_pig' ? 96 : 88) * dt;
-            en.y += Math.sin(angToPlayer) * (en.kind === 'armored_pig' ? 96 : 88) * dt;
+            en.x += Math.cos(angToPlayer) * (en.kind === 'armored_pig' ? 85 : 78) * dt;
+            en.y += Math.sin(angToPlayer) * (en.kind === 'armored_pig' ? 85 : 78) * dt;
             if (en.aiTimer <= 0 && Math.hypot(px - en.x, py - en.y) < 230) {
-              en.windup = 0.45;
+              en.windup = 0.6;
               en.dashTx = px;
               en.dashTy = py;
             }
           }
         } else {
           // Heavy Champion & Armored Pig Chieftain: steady march + shock ring
-          en.x += Math.cos(angToPlayer) * 66 * dt;
-          en.y += Math.sin(angToPlayer) * 66 * dt;
+          en.x += Math.cos(angToPlayer) * 56 * dt;
+          en.y += Math.sin(angToPlayer) * 56 * dt;
           if (en.aiTimer <= 0) {
-            en.aiTimer = 2.15;
-            const ringCount = en.kind === 'chieftain' ? 8 : 6;
+            en.aiTimer = 2.6;
+            const ringCount = en.kind === 'chieftain' ? 6 : 5;
             for (let k = 0; k < ringCount; k++) {
               const a = (k * Math.PI * 2) / ringCount;
               enemyBolts.push({
                 x: en.x,
                 y: en.y,
-                vx: Math.cos(a) * 192,
-                vy: Math.sin(a) * 192,
+                vx: Math.cos(a) * 160,
+                vy: Math.sin(a) * 160,
                 color: en.kind === 'chieftain' ? '#fde047' : '#fb923c',
               });
             }
@@ -424,9 +442,11 @@ export function createCrystalColiseumGame(ctx: MiniGameContext): MiniGameInstanc
         }
 
         if (invuln <= 0 && dashTimer <= 0 && Math.hypot(en.x - px, en.y - py) < 28) {
-          lives--;
-          invuln = 1.1;
-          sfx.hit();
+          if (!g.tryAbsorbArmorHit?.()) {
+            lives--;
+            sfx.hit();
+          }
+          invuln = 1.45;
           g.shake.add(0.45);
           camParticles.burst(px, py, '#fb7185', 14);
         }
@@ -472,9 +492,11 @@ export function createCrystalColiseumGame(ctx: MiniGameContext): MiniGameInstanc
           continue;
         }
         if (invuln <= 0 && dashTimer <= 0 && Math.hypot(eb.x - px, eb.y - py) < 18) {
-          lives--;
-          invuln = 1.1;
-          sfx.hit();
+          if (!g.tryAbsorbArmorHit?.()) {
+            lives--;
+            sfx.hit();
+          }
+          invuln = 1.45;
           g.shake.add(0.42);
           camParticles.burst(px, py, '#fb7185', 14);
           enemyBolts.splice(i, 1);
@@ -493,6 +515,19 @@ export function createCrystalColiseumGame(ctx: MiniGameContext): MiniGameInstanc
           continue;
         }
         if (st.life <= 0) stars.splice(i, 1);
+      }
+
+      for (let i = healHearts.length - 1; i >= 0; i--) {
+        const hh = healHearts[i];
+        hh.life -= dt;
+        if (Math.hypot(hh.x - px, hh.y - py) < 32) {
+          lives = Math.min(maxLives, lives + 1);
+          sfx.heal();
+          camParticles.burst(hh.x, hh.y, '#4ade80', 14);
+          healHearts.splice(i, 1);
+          continue;
+        }
+        if (hh.life <= 0) healHearts.splice(i, 1);
       }
 
       if (enemies.length === 0) {
@@ -564,6 +599,9 @@ export function createCrystalColiseumGame(ctx: MiniGameContext): MiniGameInstanc
 
       for (const st of stars) {
         drawStarShape(c, st.x, st.y + Math.sin(elapsed * 5) * 3, 10, '#fde047', '#f59e0b');
+      }
+      for (const hh of healHearts) {
+        drawHeartShape(c, hh.x, hh.y + Math.sin(elapsed * 5) * 3, 12, '#4ade80');
       }
 
       for (const eb of enemyBolts) {
@@ -688,7 +726,7 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
   let prevPx = px;
   let tiltX = 0;
   const py = ctx.height - 64;
-  const maxLives = 5;
+  const maxLives = 6;
   let lives = maxLives;
   let invuln = 0;
   let fireCd = 0;
@@ -770,9 +808,16 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
     beamEndY: number;
   }
 
+  interface SpaceHealHeart {
+    x: number;
+    y: number;
+    vy: number;
+  }
+
   const fighters: FighterPlane[] = [];
   const darts: EnemyDart[] = [];
   const stars: SpaceStar[] = [];
+  const healHearts: SpaceHealHeart[] = [];
   const cruisers: CruiserShip[] = [];
   const asteroids: Asteroid[] = [
     { x: Math.round(ctx.width * 0.22), y: ctx.height * 0.56, r: 28, vx: 22, rot: 0.2, vrot: 0.3, hitGlow: 0 },
@@ -791,13 +836,13 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
       x: ctx.width * 0.5,
       y: -95,
       targetY: 118,
-      vx: 74,
-      hp: 36,
-      maxHp: 36,
+      vx: 60,
+      hp: 28,
+      maxHp: 28,
       hitFlash: 0,
-      spreadTimer: 1.0,
+      spreadTimer: 1.35,
       laserState: 'cool',
-      laserTimer: 1.65,
+      laserTimer: 2.0,
       laserAngle: Math.PI / 2,
       beamEndX: ctx.width * 0.5,
       beamEndY: ctx.height,
@@ -810,13 +855,13 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
       x: ctx.width * 0.32,
       y: -95,
       targetY: 122,
-      vx: -86,
-      hp: 42,
-      maxHp: 42,
+      vx: -68,
+      hp: 32,
+      maxHp: 32,
       hitFlash: 0,
-      spreadTimer: 0.9,
+      spreadTimer: 1.25,
       laserState: 'cool',
-      laserTimer: 1.5,
+      laserTimer: 1.85,
       laserAngle: Math.PI / 2,
       beamEndX: ctx.width * 0.32,
       beamEndY: ctx.height,
@@ -829,13 +874,13 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
       x: ctx.width * 0.68,
       y: -95,
       targetY: 116,
-      vx: 96,
-      hp: 48,
-      maxHp: 48,
+      vx: 76,
+      hp: 36,
+      maxHp: 36,
       hitFlash: 0,
-      spreadTimer: 0.8,
+      spreadTimer: 1.15,
       laserState: 'cool',
-      laserTimer: 1.35,
+      laserTimer: 1.7,
       laserAngle: Math.PI / 2,
       beamEndX: ctx.width * 0.68,
       beamEndY: ctx.height,
@@ -895,9 +940,9 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
         targetY: 168 + row * 48 + (k % 2) * 16,
         baseX: bx,
         phase: k * 0.72,
-        vy: 82 + w * 8,
-        hp: w >= 3 ? 2 : 1,
-        shootTimer: 1.0 + Math.random() * 1.4,
+        vy: 74 + w * 6,
+        hp: w >= 4 ? 2 : 1,
+        shootTimer: 1.5 + Math.random() * 1.5,
         diving: false,
       });
     }
@@ -912,13 +957,13 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
         x: cxShip,
         y: -44 - cIdx * 24,
         targetY: 96 + (cIdx % 2) * 44,
-        vx: (spawnedCruisers % 2 === 0 ? 1 : -1) * (62 + w * 6),
-        hp: 5 + (w >= 3 ? 1 : 0),
-        maxHp: 5 + (w >= 3 ? 1 : 0),
+        vx: (spawnedCruisers % 2 === 0 ? 1 : -1) * (54 + w * 5),
+        hp: 4 + (w >= 4 ? 1 : 0),
+        maxHp: 4 + (w >= 4 ? 1 : 0),
         avatarId,
         hitFlash: 0,
         laserState: 'cool',
-        laserTimer: 1.25 + cIdx * 0.65,
+        laserTimer: 1.5 + cIdx * 0.75,
         laserAngle: Math.PI / 2,
         beamEndX: cxShip,
         beamEndY: ctx.height,
@@ -1090,10 +1135,16 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
       // Advance Wave 1 -> 2 -> 3 -> 4 -> Stage 2 Sequential Mini-Bosses
       if (!flagshipsActive && fighters.length === 0 && cruisers.length === 0) {
         if (currentWave < totalWaves) {
+          if ((currentWave === 2 || currentWave === 3) && lives < maxLives) {
+            healHearts.push({ x: g.width * 0.5, y: 120, vy: 82 });
+          }
           currentWave++;
           spawnStage1Wave(currentWave);
           sfx.runeSuccess();
         } else {
+          if (lives < maxLives) {
+            healHearts.push({ x: g.width * 0.5, y: 120, vy: 82 });
+          }
           flagshipsActive = true;
           activeMiniBossIdx = 0;
           flagships[0].active = true;
@@ -1120,6 +1171,19 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
         if (st.y > g.height + 24) stars.splice(i, 1);
       }
 
+      for (let i = healHearts.length - 1; i >= 0; i--) {
+        const hh = healHearts[i];
+        hh.y += hh.vy * dt;
+        if (Math.hypot(hh.x - px, hh.y - py) < 32) {
+          lives = Math.min(maxLives, lives + 1);
+          sfx.heal();
+          g.particles.burst(hh.x, hh.y, '#4ade80', 14);
+          healHearts.splice(i, 1);
+          continue;
+        }
+        if (hh.y > g.height + 24) healHearts.splice(i, 1);
+      }
+
       for (let i = fighters.length - 1; i >= 0; i--) {
         const f = fighters[i];
         f.phase += dt * 2.9;
@@ -1129,23 +1193,25 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
             f.diving = true;
           }
         } else {
-          f.y += f.vy * 1.55 * dt;
+          f.y += f.vy * 1.25 * dt;
         }
         f.x = Math.max(26, Math.min(g.width - 26, f.baseX + Math.sin(f.phase) * 38));
         f.shootTimer -= dt;
         if (f.shootTimer <= 0 && f.y > 40 && f.y < g.height * 0.65) {
-          f.shootTimer = 2.1 + Math.random() * 1.1;
+          f.shootTimer = 2.7 + Math.random() * 1.4;
           darts.push({
             x: f.x,
             y: f.y + 12,
-            vx: (px - f.x) * 0.22,
-            vy: 235,
+            vx: (px - f.x) * 0.18,
+            vy: 195,
           });
         }
         if (invuln <= 0 && Math.hypot(f.x - px, f.y - py) < 26) {
-          lives--;
-          invuln = 1.15;
-          sfx.hit();
+          if (!g.tryAbsorbArmorHit?.()) {
+            lives--;
+            sfx.hit();
+          }
+          invuln = 1.45;
           g.shake.add(0.45);
           f.diving = false;
           f.y = -24;
@@ -1167,9 +1233,11 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
           continue;
         }
         if (invuln <= 0 && Math.hypot(d.x - px, d.y - py) < 18) {
-          lives--;
-          invuln = 1.1;
-          sfx.hit();
+          if (!g.tryAbsorbArmorHit?.()) {
+            lives--;
+            sfx.hit();
+          }
+          invuln = 1.45;
           g.shake.add(0.4);
           darts.splice(i, 1);
           continue;
@@ -1195,11 +1263,11 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
         if (cShip.laserState === 'cool') {
           if (cShip.laserTimer <= 0) {
             cShip.laserState = 'charge';
-            cShip.laserTimer = 1.1;
+            cShip.laserTimer = 1.35;
             cShip.laserAngle = Math.atan2(py - (cShip.y + 22), px - cShip.x);
           }
         } else if (cShip.laserState === 'charge') {
-          if (cShip.laserTimer > 0.45) {
+          if (cShip.laserTimer > 0.55) {
             cShip.laserAngle = Math.atan2(py - (cShip.y + 22), px - cShip.x);
           }
           const clip = clipLaserAgainstAsteroids(cShip.x, cShip.y + 22, cShip.laserAngle);
@@ -1207,7 +1275,7 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
           cShip.beamEndY = clip.y2;
           if (cShip.laserTimer <= 0) {
             cShip.laserState = 'fire';
-            cShip.laserTimer = 0.82;
+            cShip.laserTimer = 0.72;
             sfx.laser();
           }
         } else if (cShip.laserState === 'fire') {
@@ -1240,15 +1308,17 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
               cShip.beamEndY
             ) < 18
           ) {
-            lives--;
-            invuln = 1.25;
-            sfx.hit();
+            if (!g.tryAbsorbArmorHit?.()) {
+              lives--;
+              sfx.hit();
+            }
+            invuln = 1.45;
             g.shake.add(0.48);
             g.particles.burst(px, py, '#fb7185', 16);
           }
           if (cShip.laserTimer <= 0) {
             cShip.laserState = 'cool';
-            cShip.laserTimer = 1.65 + Math.random() * 0.7;
+            cShip.laserTimer = 2.1 + Math.random() * 0.7;
           }
         }
       }
@@ -1268,6 +1338,9 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
           g.shake.add(0.55);
           g.particles.burst(fl.x, fl.y, '#fbbf24', 32);
           stars.push({ x: fl.x, y: fl.y, vy: 90 });
+          if (lives < maxLives) {
+            healHearts.push({ x: fl.x, y: fl.y + 12, vy: 82 });
+          }
           activeMiniBossIdx++;
           if (activeMiniBossIdx >= flagships.length) {
             done = true;
@@ -1298,22 +1371,22 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
           // Multi-pattern bursts: wing fan + aimed salvo + periodic plasma ring
           fl.spreadTimer -= dt;
           if (fl.spreadTimer <= 0) {
-            fl.spreadTimer = fl.hp <= fl.maxHp * 0.5 ? 1.6 : 2.1;
+            fl.spreadTimer = fl.hp <= fl.maxHp * 0.5 ? 2.1 : 2.6;
             for (const sideX of [-40, 40]) {
               const ang = Math.PI * 0.5;
               darts.push({
                 x: fl.x + sideX,
                 y: fl.y + 28,
-                vx: Math.cos(ang) * 190,
-                vy: Math.sin(ang) * 190,
+                vx: Math.cos(ang) * 160,
+                vy: Math.sin(ang) * 160,
               });
             }
             const aim = Math.atan2(py - (fl.y + 34), px - fl.x);
             darts.push({
               x: fl.x,
               y: fl.y + 34,
-              vx: Math.cos(aim) * 220,
-              vy: Math.sin(aim) * 220,
+              vx: Math.cos(aim) * 185,
+              vy: Math.sin(aim) * 185,
             });
             sfx.throwKnife();
           }
@@ -1322,11 +1395,11 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
           if (fl.laserState === 'cool') {
             if (fl.laserTimer <= 0) {
               fl.laserState = 'charge';
-              fl.laserTimer = 1.05;
+              fl.laserTimer = 1.3;
               fl.laserAngle = Math.atan2(py - (fl.y + 44), px - fl.x);
             }
           } else if (fl.laserState === 'charge') {
-            if (fl.laserTimer > 0.35) {
+            if (fl.laserTimer > 0.45) {
               fl.laserAngle = Math.atan2(py - (fl.y + 44), px - fl.x);
             }
             const clip = clipLaserAgainstAsteroids(fl.x, fl.y + 44, fl.laserAngle);
@@ -1334,13 +1407,13 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
             fl.beamEndY = clip.y2;
             if (fl.laserTimer <= 0) {
               fl.laserState = 'fire';
-              fl.laserTimer = 0.88;
+              fl.laserTimer = 0.8;
               sfx.megaLaser();
               g.shake.add(0.28);
             }
           } else if (fl.laserState === 'fire') {
             const sweepSign = fl.vx >= 0 ? 1 : -1;
-            fl.laserAngle += sweepSign * 0.42 * dt;
+            fl.laserAngle += sweepSign * 0.34 * dt;
             const clip = clipLaserAgainstAsteroids(fl.x, fl.y + 44, fl.laserAngle);
             fl.beamEndX = clip.x2;
             fl.beamEndY = clip.y2;
@@ -1349,15 +1422,17 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
               invuln <= 0 &&
               pointToSegmentDist(px, py, fl.x, fl.y + 44, fl.beamEndX, fl.beamEndY) < 19
             ) {
-              lives--;
-              invuln = 1.25;
-              sfx.hit();
+              if (!g.tryAbsorbArmorHit?.()) {
+                lives--;
+                sfx.hit();
+              }
+              invuln = 1.5;
               g.shake.add(0.5);
               g.particles.burst(px, py, '#fb7185', 16);
             }
             if (fl.laserTimer <= 0) {
               fl.laserState = 'cool';
-              fl.laserTimer = 1.75 + Math.random() * 0.5;
+              fl.laserTimer = 2.2 + Math.random() * 0.6;
             }
           }
         }
@@ -1539,6 +1614,9 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
       for (const st of stars) {
         drawStarShape(c, st.x, st.y, 11, '#fde047', '#f59e0b');
       }
+      for (const hh of healHearts) {
+        drawHeartShape(c, hh.x, hh.y, 12, '#4ade80');
+      }
 
       // Detailed Arcane Interceptor Fighters
       for (const f of fighters) {
@@ -1550,7 +1628,7 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
           elapsed,
           false,
           f.hp,
-          currentWave >= 3 ? 2 : 1
+          currentWave >= 4 ? 2 : 1
         );
       }
 
@@ -1631,7 +1709,7 @@ export function createSpaceGalagaGame(ctx: MiniGameContext): MiniGameInstance {
             fl.laserState === 'fire'
               ? 1
               : fl.laserState === 'charge'
-              ? Math.max(0, 1 - fl.laserTimer / 1.05)
+              ? Math.max(0, 1 - fl.laserTimer / 1.3)
               : 0;
           drawDreadnoughtMiniBoss(
             c,
@@ -2049,8 +2127,8 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
   let stageTransitionTimer = 0;
   let bossIntroTimer = 0;
   let wallAggro = false;
-  let gateHp = 50;
-  let gateMaxHp = 50;
+  let gateHp = 34;
+  let gateMaxHp = 34;
   let gateFlash = 0;
 
   let px = worldW * 0.5;
@@ -2064,7 +2142,7 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
     25
   );
   let fireCd = 0;
-  const maxLives = 5;
+  const maxLives = 7;
   let lives = maxLives;
   let invuln = 0;
   let elapsed = 0;
@@ -2159,41 +2237,46 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
     maxTimer: number;
   }
 
-  // Stage 3 Mini-Boss: Giant Sorcerer Pig Boss ("Дитё Мыши") with Deadly Magic Spells
-  const miniBossMaxHp = 220;
-  let miniBossHp = 220;
+  // Stage 3 Mini-Boss: Giant Sorcerer Pig Boss ("Дитё Мыши") with Magic Spells
+  const miniBossMaxHp = 135;
+  let miniBossHp = 135;
   let mbX = worldW * 0.5;
   let mbY = 210;
-  let mbVx = 128;
+  let mbVx = 88;
   let mbFlash = 0;
   let grounded = false;
   let mbState: 'fly' | 'red_warn' | 'red_dash' = 'fly';
-  let mbTimer = 1.1;
+  let mbTimer = 1.45;
   let mbSpellStep = 0;
   let mbCastTimer = 0;
   let dashStartX = mbX;
   let dashStartY = mbY;
   let dashTargetX = px;
   let dashTargetY = py;
-  let dashQueue = 0;
+  let stage3HealTimer = 11.0;
 
   interface CitadelStar {
     x: number;
     y: number;
     life: number;
   }
+  interface CitadelHealHeart {
+    x: number;
+    y: number;
+    life: number;
+  }
 
   const wallPigs: WallPig[] = [
-    { x: worldW * 0.25, y: 96, hp: 5, pullTimer: 0.7, pullProgress: 0, nextHuge: false },
-    { x: worldW * 0.5, y: 96, hp: 5, pullTimer: 1.4, pullProgress: 0, nextHuge: true },
-    { x: worldW * 0.75, y: 96, hp: 5, pullTimer: 2.1, pullProgress: 0, nextHuge: false },
+    { x: worldW * 0.25, y: 96, hp: 5, pullTimer: 1.8, pullProgress: 0, nextHuge: false },
+    { x: worldW * 0.5, y: 96, hp: 5, pullTimer: 2.6, pullProgress: 0, nextHuge: true },
+    { x: worldW * 0.75, y: 96, hp: 5, pullTimer: 3.4, pullProgress: 0, nextHuge: false },
   ];
   // Passive until shot by the player!
   const frontPigs: CourtyardFrontPig[] = [
-    { id: nextTargetId++, x: 150, y: 245, hp: 6, maxHp: 6, aggro: true, armedSword: true, arrowTimer: 1.4, slashCd: 0, hitFlash: 0, drawCueTimer: 0 },
-    { id: nextTargetId++, x: 320, y: 225, hp: 6, maxHp: 6, aggro: true, armedSword: true, arrowTimer: 2.0, slashCd: 0, hitFlash: 0, drawCueTimer: 0 },
-    { id: nextTargetId++, x: 540, y: 225, hp: 6, maxHp: 6, aggro: true, armedSword: true, arrowTimer: 1.7, slashCd: 0, hitFlash: 0, drawCueTimer: 0 },
-    { id: nextTargetId++, x: 710, y: 245, hp: 6, maxHp: 6, aggro: true, armedSword: true, arrowTimer: 2.3, slashCd: 0, hitFlash: 0, drawCueTimer: 0 },
+    { id: nextTargetId++, x: 150, y: 245, hp: 4, maxHp: 4, aggro: true, armedSword: true, arrowTimer: 2.2, slashCd: 0, hitFlash: 0, drawCueTimer: 0 },
+    { id: nextTargetId++, x: 320, y: 225, hp: 4, maxHp: 4, aggro: true, armedSword: true, arrowTimer: 2.8, slashCd: 0, hitFlash: 0, drawCueTimer: 0 },
+    { id: nextTargetId++, x: 540, y: 225, hp: 4, maxHp: 4, aggro: true, armedSword: true, arrowTimer: 2.5, slashCd: 0, hitFlash: 0, drawCueTimer: 0 },
+    { id: nextTargetId++, x: 710, y: 245, hp: 4, maxHp: 4, aggro: true, armedSword: true, arrowTimer: 3.1, slashCd: 0, hitFlash: 0, drawCueTimer: 0 },
   ];
   const crates: ThrownCrate[] = [];
   const arrows: SlowArrow[] = [];
@@ -2204,11 +2287,21 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
   const enemyOrbs: EnemyPoopOrb[] = [];
   const magicRunes: MagicRune[] = [];
   const stars: CitadelStar[] = [];
+  const healHearts: CitadelHealHeart[] = [];
+
+  function spawnHealHeart(hx: number, hy: number) {
+    if (lives >= maxLives || healHearts.length >= 2) return;
+    healHearts.push({
+      x: Math.max(70, Math.min(worldW - 70, hx)),
+      y: Math.max(220, Math.min(worldH - 70, hy)),
+      life: 16,
+    });
+  }
 
   function enterStage2() {
     stage = 2;
-    gateHp = 60;
-    gateMaxHp = 60;
+    gateHp = 38;
+    gateMaxHp = 38;
     crates.length = 0;
     arrows.length = 0;
     frontPigs.length = 0;
@@ -2216,23 +2309,23 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
     magicRunes.length = 0;
     // Armored knights stand guard until shot OR until all weak sword pigs die!
     guardPigs.push(
-      { id: nextTargetId++, x: worldW * 0.2, y: gateY + 26, vx: 0, hp: 14, maxHp: 14, hitFlash: 0, shootTimer: 1.0, chieftain: false, agro: false, wakeCueTimer: 0 },
-      { id: nextTargetId++, x: worldW * 0.37, y: gateY + 24, vx: 0, hp: 18, maxHp: 18, hitFlash: 0, shootTimer: 1.2, chieftain: true, agro: false, wakeCueTimer: 0 },
-      { id: nextTargetId++, x: worldW * 0.63, y: gateY + 24, vx: 0, hp: 18, maxHp: 18, hitFlash: 0, shootTimer: 1.4, chieftain: true, agro: false, wakeCueTimer: 0 },
-      { id: nextTargetId++, x: worldW * 0.8, y: gateY + 26, vx: 0, hp: 14, maxHp: 14, hitFlash: 0, shootTimer: 1.6, chieftain: false, agro: false, wakeCueTimer: 0 }
+      { id: nextTargetId++, x: worldW * 0.2, y: gateY + 26, vx: 0, hp: 8, maxHp: 8, hitFlash: 0, shootTimer: 1.6, chieftain: false, agro: false, wakeCueTimer: 0 },
+      { id: nextTargetId++, x: worldW * 0.37, y: gateY + 24, vx: 0, hp: 11, maxHp: 11, hitFlash: 0, shootTimer: 1.8, chieftain: true, agro: false, wakeCueTimer: 0 },
+      { id: nextTargetId++, x: worldW * 0.63, y: gateY + 24, vx: 0, hp: 11, maxHp: 11, hitFlash: 0, shootTimer: 2.0, chieftain: true, agro: false, wakeCueTimer: 0 },
+      { id: nextTargetId++, x: worldW * 0.8, y: gateY + 26, vx: 0, hp: 8, maxHp: 8, hitFlash: 0, shootTimer: 2.2, chieftain: false, agro: false, wakeCueTimer: 0 }
     );
     // Weak pigs attack immediately!
     swordPigs.push(
-      { id: nextTargetId++, x: 115, y: 315, hp: 6, maxHp: 6, active: true, hitFlash: 0, slashCd: 0 },
-      { id: nextTargetId++, x: 265, y: 280, hp: 6, maxHp: 6, active: true, hitFlash: 0, slashCd: 0 },
-      { id: nextTargetId++, x: worldW * 0.5, y: 268, hp: 6, maxHp: 6, active: true, hitFlash: 0, slashCd: 0 },
-      { id: nextTargetId++, x: worldW - 265, y: 280, hp: 6, maxHp: 6, active: true, hitFlash: 0, slashCd: 0 },
-      { id: nextTargetId++, x: worldW - 115, y: 315, hp: 6, maxHp: 6, active: true, hitFlash: 0, slashCd: 0 }
+      { id: nextTargetId++, x: 145, y: 315, hp: 4, maxHp: 4, active: true, hitFlash: 0, slashCd: 0 },
+      { id: nextTargetId++, x: 315, y: 280, hp: 4, maxHp: 4, active: true, hitFlash: 0, slashCd: 0 },
+      { id: nextTargetId++, x: worldW - 315, y: 280, hp: 4, maxHp: 4, active: true, hitFlash: 0, slashCd: 0 },
+      { id: nextTargetId++, x: worldW - 145, y: 315, hp: 4, maxHp: 4, active: true, hitFlash: 0, slashCd: 0 }
     );
     stars.push(
       { x: worldW * 0.35, y: 400, life: 14 },
       { x: worldW * 0.65, y: 400, life: 14 }
     );
+    spawnHealHeart(worldW * 0.5, 455);
     sfx.pigOink();
   }
 
@@ -2249,12 +2342,14 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
     mbY = 210;
     grounded = false;
     mbState = 'fly';
-    mbTimer = 1.0;
+    mbTimer = 1.45;
     mbSpellStep = 0;
     mbCastTimer = 0;
+    stage3HealTimer = 11.0;
     bossIntroTimer = 1.95;
     sfx.bossWarning();
     stars.push({ x: worldW * 0.5, y: worldH * 0.55, life: 14 });
+    spawnHealHeart(worldW * 0.5, 470);
   }
 
   return {
@@ -2286,15 +2381,15 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
       const ptr = toWorldCoords(cam, input.pointerX, input.pointerY);
       const move = getMoveAxis(input);
       if (Math.hypot(move.x, move.y) > 0.05) {
-        px += move.x * 320 * dt;
-        py += move.y * 295 * dt;
+        px += move.x * 345 * dt;
+        py += move.y * 320 * dt;
         isMoving = true;
       } else if (input.pointerDown) {
         const dx = ptr.x - px;
         const dy = ptr.y - py;
         const d = Math.hypot(dx, dy);
         if (d > 6) {
-          const step = Math.min(d, 320 * dt);
+          const step = Math.min(d, 345 * dt);
           px += (dx / d) * step;
           py += (dy / d) * step;
           isMoving = true;
@@ -2422,7 +2517,7 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
           y: mbY,
           r: 56,
           onHit(dmg, hx, hy) {
-            miniBossHp = Math.max(0, miniBossHp - dmg * 2.6);
+            miniBossHp = Math.max(0, miniBossHp - dmg * 3.2);
             mbFlash = 0.14;
             camParticles.burst(hx, hy, '#fde047', 10);
           },
@@ -2441,9 +2536,7 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
         }
       );
 
-      const activeId = g.weapon?.activeId ?? 'poop_basic';
-      const isAuto = isAutomaticWeapon(activeId);
-      if ((isActionPressed(input) || (isAuto && isActionHeld(input))) && fireCd <= 0) {
+      if ((isActionPressed(input) || isActionHeld(input)) && fireCd <= 0) {
         let tx = worldW * 0.5;
         let ty = gateY;
         if (stage === 1) {
@@ -2498,9 +2591,9 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
               wp.pullProgress = 0;
             }
             if (wp.pullTimer <= 0) {
-              wp.pullTimer = 1.9 + Math.random() * 0.7;
+              wp.pullTimer = 2.9 + Math.random() * 1.0;
               const ang = Math.atan2(py - wp.y, px - wp.x);
-              const spd = wp.nextHuge ? 185 : 235;
+              const spd = wp.nextHuge ? 135 : 168;
               crates.push({
                 id: nextTargetId++,
                 x: wp.x,
@@ -2525,17 +2618,19 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
 
           if (fp.armedSword) {
             const ang = Math.atan2(py - fp.y, px - fp.x);
-            fp.x += Math.cos(ang) * 140 * dt;
-            fp.y += Math.sin(ang) * 140 * dt;
+            fp.x += Math.cos(ang) * 98 * dt;
+            fp.y += Math.sin(ang) * 98 * dt;
             fp.x = Math.max(54, Math.min(worldW - 54, fp.x));
             fp.y = Math.max(gateY + 28, Math.min(worldH - 48, fp.y));
             if (distToPlayer < 30 && fp.slashCd <= 0) {
-              fp.slashCd = 0.95;
+              fp.slashCd = 1.25;
               sfx.slice();
               if (invuln <= 0) {
-                lives--;
-                invuln = 1.1;
-                sfx.hit();
+                if (!g.tryAbsorbArmorHit?.()) {
+                  lives--;
+                  sfx.hit();
+                }
+                invuln = 1.65;
                 g.shake.add(0.42);
                 camParticles.burst(px, py, '#fb7185', 14);
               }
@@ -2543,13 +2638,13 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
           }
           fp.arrowTimer -= dt;
           if (fp.arrowTimer <= 0) {
-            fp.arrowTimer = 2.4;
+            fp.arrowTimer = 3.4;
             const ang = Math.atan2(py - fp.y, px - fp.x);
             arrows.push({
               x: fp.x,
               y: fp.y,
-              vx: Math.cos(ang) * 185,
-              vy: Math.sin(ang) * 185,
+              vx: Math.cos(ang) * 135,
+              vy: Math.sin(ang) * 135,
             });
           }
         }
@@ -2567,30 +2662,32 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
 
           if (gp.agro) {
             const ang = Math.atan2(py - gp.y, px - gp.x);
-            const moveSpd = gp.chieftain ? 88 : 104;
+            const moveSpd = gp.chieftain ? 62 : 74;
             gp.x += Math.cos(ang) * moveSpd * dt;
             gp.y += Math.sin(ang) * moveSpd * dt;
             gp.x = Math.max(58, Math.min(worldW - 58, gp.x));
             gp.y = Math.max(gateY + 24, Math.min(worldH - 48, gp.y));
 
             if (invuln <= 0 && Math.hypot(gp.x - px, gp.y - py) < (gp.chieftain ? 32 : 25)) {
-              lives--;
-              invuln = 1.15;
-              sfx.hit();
+              if (!g.tryAbsorbArmorHit?.()) {
+                lives--;
+                sfx.hit();
+              }
+              invuln = 1.65;
               g.shake.add(0.45);
               camParticles.burst(px, py, '#fb7185', 14);
             }
 
             gp.shootTimer -= dt;
             if (gp.shootTimer <= 0) {
-              gp.shootTimer = gp.chieftain ? 1.65 : 1.45;
+              gp.shootTimer = gp.chieftain ? 2.6 : 2.3;
               if (gp.chieftain) {
-                for (const off of [-0.22, 0, 0.22]) {
+                for (const off of [-0.14, 0.14]) {
                   enemyOrbs.push({
                     x: gp.x,
                     y: gp.y + 12,
-                    vx: Math.cos(ang + off) * 225,
-                    vy: Math.sin(ang + off) * 225,
+                    vx: Math.cos(ang + off) * 165,
+                    vy: Math.sin(ang + off) * 165,
                     r: 10,
                     color: 'poop',
                   });
@@ -2599,8 +2696,8 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
                 enemyOrbs.push({
                   x: gp.x,
                   y: gp.y + 12,
-                  vx: Math.cos(ang) * 230,
-                  vy: Math.sin(ang) * 230,
+                  vx: Math.cos(ang) * 165,
+                  vy: Math.sin(ang) * 165,
                   r: 10,
                   color: 'poop',
                 });
@@ -2616,15 +2713,17 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
           sp.slashCd = Math.max(0, sp.slashCd - dt);
           if (sp.active) {
             const ang = Math.atan2(py - sp.y, px - sp.x);
-            sp.x += Math.cos(ang) * 145 * dt;
-            sp.y += Math.sin(ang) * 145 * dt;
+            sp.x += Math.cos(ang) * 100 * dt;
+            sp.y += Math.sin(ang) * 100 * dt;
             if (Math.hypot(sp.x - px, sp.y - py) < 26 && sp.slashCd <= 0) {
-              sp.slashCd = 0.9;
+              sp.slashCd = 1.25;
               sfx.slice();
               if (invuln <= 0) {
-                lives--;
-                invuln = 1.1;
-                sfx.hit();
+                if (!g.tryAbsorbArmorHit?.()) {
+                  lives--;
+                  sfx.hit();
+                }
+                invuln = 1.65;
                 g.shake.add(0.45);
                 camParticles.burst(px, py, '#fb7185', 14);
               }
@@ -2632,9 +2731,14 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
           }
         }
       } else {
-        // Stage 3 Mini-Boss: Giant Sorcerer Pig Boss ("Дитё Мыши") with dangerous multi-pattern magic attacks
+        // Stage 3 Mini-Boss: Giant Sorcerer Pig Boss ("Дитё Мыши") with Magic Spells
         mbCastTimer = Math.max(0, mbCastTimer - dt);
         mbTimer -= dt;
+        stage3HealTimer -= dt;
+        if (stage3HealTimer <= 0) {
+          stage3HealTimer = 12.0;
+          spawnHealHeart(worldW * (0.28 + Math.random() * 0.44), 390 + Math.random() * 140);
+        }
 
         // Delayed detonating magic floor runes
         for (let rIdx = magicRunes.length - 1; rIdx >= 0; rIdx--) {
@@ -2644,21 +2748,23 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
             sfx.explosion();
             g.shake.add(0.34);
             camParticles.burst(mr.x, mr.y, '#c084fc', 18);
-            for (let k = 0; k < 6; k++) {
-              const a = (k * Math.PI * 2) / 6;
+            for (let k = 0; k < 4; k++) {
+              const a = (k * Math.PI * 2) / 4;
               enemyOrbs.push({
                 x: mr.x,
                 y: mr.y,
-                vx: Math.cos(a) * 195,
-                vy: Math.sin(a) * 195,
+                vx: Math.cos(a) * 145,
+                vy: Math.sin(a) * 145,
                 r: 8,
                 color: '#e879f9',
               });
             }
-            if (invuln <= 0 && Math.hypot(px - mr.x, py - mr.y) < 46) {
-              lives--;
-              invuln = 1.15;
-              sfx.hit();
+            if (invuln <= 0 && Math.hypot(px - mr.x, py - mr.y) < 42) {
+              if (!g.tryAbsorbArmorHit?.()) {
+                lives--;
+                sfx.hit();
+              }
+              invuln = 1.65;
               camParticles.burst(px, py, '#fb7185', 14);
             }
             magicRunes.splice(rIdx, 1);
@@ -2681,74 +2787,72 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
             mbSpellStep++;
             mbCastTimer = 0.55;
             if (spell === 0) {
-              // Arcane 9-orb wide sweep + aimed giant shadow orb
-              for (let k = -4; k <= 4; k++) {
-                const ang = Math.PI * 0.5 + k * 0.22;
+              // Arcane 5-orb sweep
+              for (let k = -2; k <= 2; k++) {
+                const ang = Math.PI * 0.5 + k * 0.28;
                 enemyOrbs.push({
                   x: mbX,
                   y: mbY + 24,
-                  vx: Math.cos(ang) * 245,
-                  vy: Math.sin(ang) * 245,
-                  r: Math.abs(k) <= 1 ? 12 : 8.5,
-                  color: Math.abs(k) === 0 ? '#f43f5e' : '#c084fc',
+                  vx: Math.cos(ang) * 175,
+                  vy: Math.sin(ang) * 175,
+                  r: k === 0 ? 11 : 8.5,
+                  color: k === 0 ? '#f43f5e' : '#c084fc',
                 });
               }
-              mbTimer = grounded ? 0.95 : 1.15;
+              mbTimer = 1.55;
               sfx.laser();
             } else if (spell === 1) {
-              // Delayed Magic Floor Runes under player + flanks
-              for (let d = 0; d < 3; d++) {
-                const tx = d === 0 ? px : Math.max(85, Math.min(worldW - 85, px + (d === 1 ? -115 : 115)));
-                const ty = d === 0 ? py : Math.max(245, Math.min(worldH - 80, py + (Math.random() - 0.5) * 90));
-                magicRunes.push({ x: tx, y: ty, timer: 0.9, maxTimer: 0.9 });
+              // 2 Delayed Magic Floor Runes
+              for (let d = 0; d < 2; d++) {
+                const tx = d === 0 ? px : Math.max(95, Math.min(worldW - 95, px + (px < worldW * 0.5 ? 120 : -120)));
+                const ty = d === 0 ? py : Math.max(245, Math.min(worldH - 80, py + (Math.random() - 0.5) * 70));
+                magicRunes.push({ x: tx, y: ty, timer: 1.35, maxTimer: 1.35 });
               }
-              mbTimer = 1.05;
+              mbTimer = 1.65;
               sfx.megaLaser();
             } else if (spell === 2) {
-              // Spinning Arcane Spiral Ring (12 orbs) + aimed tri-shot
-              for (let k = 0; k < 12; k++) {
-                const ang = (k / 12) * Math.PI * 2 + elapsed * 1.4;
+              // Arcane Ring (8 orbs) + 1 aimed shot
+              for (let k = 0; k < 8; k++) {
+                const ang = (k / 8) * Math.PI * 2 + elapsed * 1.1;
                 enemyOrbs.push({
                   x: mbX,
                   y: mbY,
-                  vx: Math.cos(ang) * 210,
-                  vy: Math.sin(ang) * 210,
-                  r: 9,
+                  vx: Math.cos(ang) * 155,
+                  vy: Math.sin(ang) * 155,
+                  r: 8.5,
                   color: k % 2 === 0 ? '#e879f9' : '#fb7185',
                 });
               }
               const aim = Math.atan2(py - mbY, px - mbX);
-              for (const off of [-0.18, 0, 0.18]) {
-                enemyOrbs.push({
-                  x: mbX,
-                  y: mbY + 18,
-                  vx: Math.cos(aim + off) * 295,
-                  vy: Math.sin(aim + off) * 295,
-                  r: 8.5,
-                  color: '#fde047',
-                });
-              }
-              mbTimer = 1.1;
+              enemyOrbs.push({
+                x: mbX,
+                y: mbY + 18,
+                vx: Math.cos(aim) * 205,
+                vy: Math.sin(aim) * 205,
+                r: 8.5,
+                color: '#fde047',
+              });
+              mbTimer = 1.6;
               sfx.laser();
             } else if (spell === 3) {
-              // Dual aimed purple comets
+              // 3 aimed purple comets
               const aim = Math.atan2(py - mbY, px - mbX);
-              for (let k = -2; k <= 2; k++) {
+              for (let k = -1; k <= 1; k++) {
                 enemyOrbs.push({
                   x: mbX,
                   y: mbY + 20,
-                  vx: Math.cos(aim + k * 0.12) * 305,
-                  vy: Math.sin(aim + k * 0.12) * 305,
-                  r: 10,
+                  vx: Math.cos(aim + k * 0.16) * 210,
+                  vy: Math.sin(aim + k * 0.16) * 210,
+                  r: 9.5,
                   color: '#fb7185',
                 });
               }
-              mbTimer = grounded ? 0.85 : 1.0;
+              mbTimer = 1.45;
               sfx.throwKnife();
             } else {
-              // Enraged Sorcerer Dash
+              // Single Telegraphed Sorcerer Dash
               mbState = 'red_warn';
-              mbTimer = 0.56;
+              mbTimer = 0.95;
               dashStartX = mbX;
               dashStartY = mbY;
               dashTargetX = Math.max(82, Math.min(worldW - 82, px));
@@ -2759,34 +2863,26 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
         } else if (mbState === 'red_warn') {
           if (mbTimer <= 0) {
             mbState = 'red_dash';
-            mbTimer = 0.34;
+            mbTimer = 0.5;
             sfx.slice();
           }
         } else if (mbState === 'red_dash') {
-          const t = 1 - Math.max(0, mbTimer) / 0.34;
+          const t = 1 - Math.max(0, mbTimer) / 0.5;
           mbX = dashStartX + (dashTargetX - dashStartX) * t;
           mbY = dashStartY + (dashTargetY - dashStartY) * t;
-          if (invuln <= 0 && Math.hypot(px - mbX, py - mbY) < 46) {
-            lives--;
-            invuln = 1.15;
-            sfx.hit();
+          if (invuln <= 0 && Math.hypot(px - mbX, py - mbY) < 36) {
+            if (!g.tryAbsorbArmorHit?.()) {
+              lives--;
+              sfx.hit();
+            }
+            invuln = 1.65;
             g.shake.add(0.45);
             camParticles.burst(px, py, '#ef4444', 14);
           }
           if (mbTimer <= 0) {
-            dashQueue++;
-            magicRunes.push({ x: mbX, y: mbY, timer: 0.75, maxTimer: 0.75 });
-            if (dashQueue % 2 === 1) {
-              mbState = 'red_warn';
-              mbTimer = 0.52;
-              dashStartX = mbX;
-              dashStartY = mbY;
-              dashTargetX = Math.max(82, Math.min(worldW - 82, px));
-              dashTargetY = Math.max(210, Math.min(worldH - 76, py));
-            } else {
-              mbState = 'fly';
-              mbTimer = 0.75;
-            }
+            magicRunes.push({ x: mbX, y: mbY, timer: 1.15, maxTimer: 1.15 });
+            mbState = 'fly';
+            mbTimer = 1.4;
           }
         }
       }
@@ -2854,11 +2950,12 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
         if (!grounded && miniBossHp <= miniBossMaxHp * 0.5) {
           grounded = true;
           mbState = 'fly';
-          mbTimer = 0.45;
+          mbTimer = 0.85;
           sfx.skullBreak();
           g.shake.add(0.55);
           camParticles.burst(mbX, mbY, '#e879f9', 24);
           camParticles.burst(mbX, mbY, '#ef4444', 18);
+          spawnHealHeart(worldW * 0.5, 470);
         }
         if (miniBossHp <= 0) {
           done = true;
@@ -2875,9 +2972,11 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
         cr.y += cr.vy * dt;
         cr.rot += dt * (cr.huge ? 2.5 : 5);
         if (invuln <= 0 && Math.hypot(cr.x - px, cr.y - py) < (cr.huge ? 32 : 21)) {
-          lives--;
-          invuln = 1.15;
-          sfx.hit();
+          if (!g.tryAbsorbArmorHit?.()) {
+            lives--;
+            sfx.hit();
+          }
+          invuln = 1.65;
           g.shake.add(0.45);
           crates.splice(i, 1);
           continue;
@@ -2890,9 +2989,11 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
         ar.x += ar.vx * dt;
         ar.y += ar.vy * dt;
         if (invuln <= 0 && Math.hypot(ar.x - px, ar.y - py) < 17) {
-          lives--;
-          invuln = 1.1;
-          sfx.hit();
+          if (!g.tryAbsorbArmorHit?.()) {
+            lives--;
+            sfx.hit();
+          }
+          invuln = 1.65;
           g.shake.add(0.4);
           arrows.splice(i, 1);
           continue;
@@ -2905,9 +3006,11 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
         eo.x += eo.vx * dt;
         eo.y += eo.vy * dt;
         if (invuln <= 0 && Math.hypot(eo.x - px, eo.y - py) < eo.r + 12) {
-          lives--;
-          invuln = 1.1;
-          sfx.hit();
+          if (!g.tryAbsorbArmorHit?.()) {
+            lives--;
+            sfx.hit();
+          }
+          invuln = 1.65;
           g.shake.add(0.42);
           enemyOrbs.splice(i, 1);
           continue;
@@ -2927,6 +3030,19 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
           continue;
         }
         if (stars[i].life <= 0) stars.splice(i, 1);
+      }
+
+      for (let i = healHearts.length - 1; i >= 0; i--) {
+        const hh = healHearts[i];
+        hh.life -= dt;
+        if (Math.hypot(hh.x - px, hh.y - py) < 32) {
+          lives = Math.min(maxLives, lives + 1);
+          sfx.heal();
+          camParticles.burst(hh.x, hh.y, '#4ade80', 14);
+          healHearts.splice(i, 1);
+          continue;
+        }
+        if (hh.life <= 0) healHearts.splice(i, 1);
       }
 
       if (lives <= 0) {
@@ -2951,7 +3067,7 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
         target: 3,
         progressLabel: label,
         hp: lives,
-        maxHp: 3,
+        maxHp: maxLives,
       });
     },
     render(c, g) {
@@ -3066,6 +3182,9 @@ export function createCitadelAssaultGame(ctx: MiniGameContext): MiniGameInstance
 
       for (const st of stars) {
         drawStarShape(c, st.x, st.y + Math.sin(elapsed * 5) * 3, 10, '#fde047', '#f59e0b');
+      }
+      for (const hh of healHearts) {
+        drawHeartShape(c, hh.x, hh.y + Math.sin(elapsed * 5) * 3, 12, '#4ade80');
       }
 
       if (stage === 1 && stageTransitionTimer <= 0) {
@@ -3283,8 +3402,8 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
   let introWarnPlayed = false;
   let phaseTransitionTimer = 0;
   let floorQuakeTimer = 0;
-  const maxLives = 5;
-  let lives = 5;
+  const maxLives = 7;
+  let lives = 7;
   let invuln = 0;
   let bossHitFlash = 0;
   let elapsed = 0;
@@ -3314,7 +3433,7 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
   let bossSquashX = 1;
   let bossSquashY = 1;
   let invulnStandTimer = 0;
-  let invulnStandCd = 13.0;
+  let invulnStandCd = 20.0;
   let invulnSparkCd = 0;
 
   const weaponCombat = createWeaponCombat();
@@ -3482,9 +3601,20 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
     hitFlash: number;
   }
   const pigMinions: PigMinion[] = [];
-  let minionSpawnCd = 4.0;
+  const healHearts: { x: number; y: number; life: number }[] = [];
+  let healSpawnCd = 11.5;
+  let minionSpawnCd = 5.5;
   let nextMinionId = 1;
   let activeBeams: ActiveBeam[] = [];
+
+  function spawnHealHeart(hx?: number, hy?: number) {
+    if (healHearts.length >= 2) return;
+    healHearts.push({
+      x: hx ?? 110 + Math.random() * (worldW - 220),
+      y: hy ?? 300 + Math.random() * (worldH - 360),
+      life: 14,
+    });
+  }
 
   const foodCycle: FoodKind[] = [
     'burger',
@@ -3612,7 +3742,7 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
       cy: by + 54,
       r: 42,
       maxR: worldH + 140,
-      speed: phase === 1 ? 230 : phase === 2 ? 265 : 305,
+      speed: phase === 1 ? 165 : phase === 2 ? 190 : 215,
       hitPlayer: false,
     });
   }
@@ -3632,19 +3762,21 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
     if (bossHp <= 530 && bossHp > 265 && phase === 1) {
       phase = 2;
       phaseTransitionTimer = 1.15;
-      minionSpawnCd = 1.4;
+      minionSpawnCd = 2.0;
       sfx.phaseShift();
       g.shake.add(0.5);
       cp.burst(bx, by, '#38bdf8', 28);
+      spawnHealHeart(worldW * 0.5, worldH * 0.62);
       speakOnBoss('посмотри на эти картинки бравл старс');
     } else if (bossHp <= 265 && bossHp > 0 && phase < 3) {
       phase = 3;
       phaseTransitionTimer = 1.25;
       floorQuakeTimer = 0.65;
-      minionSpawnCd = 1.0;
+      minionSpawnCd = 1.8;
       sfx.phaseShift();
       g.shake.add(0.65);
       cp.burst(bx, by, '#ef4444', 34);
+      spawnHealHeart(worldW * 0.5, worldH * 0.62);
       speakOnBoss('я кофе досмерти напьюсь');
     }
 
@@ -3844,15 +3976,15 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
       const move = getMoveAxis(input);
       playerMoving = false;
       if (Math.hypot(move.x, move.y) > 0.05) {
-        px += move.x * 345 * dt;
-        py += move.y * 345 * dt;
+        px += move.x * 365 * dt;
+        py += move.y * 365 * dt;
         playerMoving = true;
       } else if (input.pointerDown) {
         const dx = ptr.x - px;
         const dy = ptr.y - py;
         const d = Math.hypot(dx, dy);
         if (d > 6) {
-          const step = Math.min(d, 355 * dt);
+          const step = Math.min(d, 365 * dt);
           px += (dx / d) * step;
           py += (dy / d) * step;
           playerMoving = true;
@@ -3868,6 +4000,24 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
       }
 
       updateCamera(cam, px, (py * 0.42 + by * 0.58) - 20, dt, 8.5);
+
+      healSpawnCd -= dt;
+      if (healSpawnCd <= 0) {
+        healSpawnCd = 11.5;
+        if (lives < maxLives) spawnHealHeart();
+      }
+      for (let i = healHearts.length - 1; i >= 0; i--) {
+        const hh = healHearts[i];
+        hh.life -= dt;
+        if (Math.hypot(hh.x - px, hh.y - py) < 28) {
+          if (lives < maxLives) lives++;
+          sfx.heal();
+          cp.burst(hh.x, hh.y, '#4ade80', 14);
+          healHearts.splice(i, 1);
+          continue;
+        }
+        if (hh.life <= 0) healHearts.splice(i, 1);
+      }
 
       for (let i = coverWalls.length - 1; i >= 0; i--) {
         const w = coverWalls[i];
@@ -3890,15 +4040,15 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
         }
       }
 
-      // Phase 2 & 3 Armored Pig Minions
+      // Phase 2 & 3 Armored Pig Minions (eased)
       if (phase >= 2) {
-        const maxMinions = phase === 3 ? 3 : 2;
+        const maxMinions = phase === 3 ? 2 : 1;
         minionSpawnCd -= dt;
         if (minionSpawnCd <= 0 && minions.length < maxMinions) {
-          minionSpawnCd = phase === 3 ? 7.2 : 9.2;
+          minionSpawnCd = phase === 3 ? 12.0 : 14.5;
           const fromLeft = minions.length % 2 === 0;
           const chieftain = phase === 3 && !minions.some((m) => m.chieftain);
-          const hp = chieftain ? 11 : 6;
+          const hp = chieftain ? 6 : 3;
           minions.push({
             id: nextMinionId++,
             x: fromLeft ? 54 : worldW - 54,
@@ -3906,7 +4056,7 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
             hp,
             maxHp: hp,
             hitFlash: 0,
-            shootCd: 1.6 + Math.random() * 0.9,
+            shootCd: 2.4 + Math.random() * 1.0,
             chieftain,
           });
           cp.burst(fromLeft ? 54 : worldW - 54, 410, '#fbbf24', 10);
@@ -3919,7 +4069,7 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
         const dx = px - m.x;
         const dy = py - m.y;
         const d = Math.hypot(dx, dy) || 1;
-        const spd = m.chieftain ? 95 : 112;
+        const spd = m.chieftain ? 74 : 86;
         if (d > 140) {
           m.x += (dx / d) * spd * dt;
           m.y += (dy / d) * spd * dt;
@@ -3932,21 +4082,23 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
 
         m.shootCd -= dt;
         if (m.shootCd <= 0) {
-          m.shootCd = m.chieftain ? 2.1 : 2.7;
+          m.shootCd = m.chieftain ? 3.2 : 3.8;
           const ang = Math.atan2(py - m.y, px - m.x);
           minionOrbs.push({
             x: m.x,
             y: m.y,
-            vx: Math.cos(ang) * 205,
-            vy: Math.sin(ang) * 205,
+            vx: Math.cos(ang) * 155,
+            vy: Math.sin(ang) * 155,
             r: m.chieftain ? 8.5 : 7,
           });
         }
 
-        if (invuln <= 0 && d < playerR + (m.chieftain ? 24 : 18)) {
-          lives--;
-          invuln = 1.15;
-          sfx.hit();
+        if (invuln <= 0 && d < playerR + (m.chieftain ? 21 : 16)) {
+          if (!g.tryAbsorbArmorHit?.()) {
+            lives--;
+            sfx.hit();
+          }
+          invuln = 1.65;
           g.shake.add(0.4);
           cp.burst(px, py, '#fb7185', 14);
         }
@@ -3965,16 +4117,18 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
           continue;
         }
         const dist = Math.hypot(mo.x - px, mo.y - py);
-        if (dist < playerR + mo.r + 6 && canBossShieldBlock(bossShield, 'minion_orb')) {
+        if (dist < playerR + mo.r + 8 && canBossShieldBlock(bossShield, 'minion_orb')) {
           minionOrbs.splice(i, 1);
           sfx.armorBlock();
           cp.burst(mo.x, mo.y, '#7dd3fc', 9);
           continue;
         }
-        if (invuln <= 0 && dist < playerR + mo.r - 3) {
-          lives--;
-          invuln = 1.15;
-          sfx.hit();
+        if (invuln <= 0 && dist < playerR + mo.r - 5) {
+          if (!g.tryAbsorbArmorHit?.()) {
+            lives--;
+            sfx.hit();
+          }
+          invuln = 1.65;
           g.shake.add(0.4);
           cp.burst(px, py, '#fb7185', 12);
           minionOrbs.splice(i, 1);
@@ -3998,42 +4152,44 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
             continue;
           }
           const ang = Math.atan2(py - pm.y, px - pm.x);
-          pm.x += Math.cos(ang) * 115 * dt;
-          pm.y += Math.sin(ang) * 115 * dt;
-          if (invuln <= 0 && Math.hypot(pm.x - px, pm.y - py) < 22) {
-            lives--;
-            invuln = 1.15;
-            sfx.hit();
+          pm.x += Math.cos(ang) * 80 * dt;
+          pm.y += Math.sin(ang) * 80 * dt;
+          if (invuln <= 0 && Math.hypot(pm.x - px, pm.y - py) < 20) {
+            if (!g.tryAbsorbArmorHit?.()) {
+              lives--;
+              sfx.hit();
+            }
+            invuln = 1.65;
             cp.burst(px, py, '#fb7185', 14);
           }
         }
       } else if (invulnStandCd <= 0 && phase >= 2 && pigMinions.length === 0) {
-        invulnStandCd = 16.0;
-        invulnStandTimer = 5.0;
+        invulnStandCd = 24.0;
+        invulnStandTimer = LEVEL_TARGETS.finalBossInvulnSec;
         bossAction = 'invuln_stand';
         pigMinions.length = 0;
-        for (let k = 0; k < 8; k++) {
-          const ang = (k / 8) * Math.PI * 2;
+        for (let k = 0; k < 5; k++) {
+          const ang = (k / 5) * Math.PI * 2;
           pigMinions.push({
             id: nextMinionId++,
             x: bx + Math.cos(ang) * 110,
             y: by + Math.sin(ang) * 110 + 60,
-            hp: 2,
-            maxHp: 2,
+            hp: 1,
+            maxHp: 1,
             hitFlash: 0,
           });
         }
-        speakOnBoss('мои 8 свинок разорвут тебя');
+        speakOnBoss('мои свинки атакуют тебя');
         sfx.bossWarning();
       }
 
-      // Build combat targets (Armored Pig minions + 8 pig minions + Sumo Boss Mouse)
+      // Build combat targets (Armored Pig minions + pig minions + Sumo Boss Mouse)
       const combatTargets: WeaponTarget[] = [
         ...minions.map((m) => ({
           id: m.id,
           x: m.x,
           y: m.y,
-          r: m.chieftain ? 24 : 19,
+          r: m.chieftain ? 25 : 20,
           onHit(dmg: number, hx: number, hy: number) {
             m.hp -= dmg;
             m.hitFlash = 0.14;
@@ -4044,7 +4200,7 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
           id: 8000 + pm.id,
           x: pm.x,
           y: pm.y,
-          r: 16,
+          r: 18,
           onHit(dmg: number, hx: number, hy: number) {
             pm.hp -= dmg;
             pm.hitFlash = 0.14;
@@ -4055,7 +4211,7 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
           id: 99999,
           x: bx,
           y: by,
-          r: 72,
+          r: 76,
           isBoss: true,
           onHit(dmg: number, hx: number, hy: number) {
             if (invulnStandTimer > 0) {
@@ -4063,7 +4219,7 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
               cp.burst(hx, hy, '#38bdf8', 7);
               return;
             }
-            const bossDmg = Math.max(1, Math.round(dmg * 3.8));
+            const bossDmg = Math.max(2, Math.round(dmg * 5.2));
             sfx.splat();
             cp.burst(hx, hy, '#f97316', 10);
             damageBoss(bossDmg, g);
@@ -4145,7 +4301,7 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
         secondWaveTimer -= dt;
         if (secondWaveTimer <= 0) {
           queuedExtraWaves--;
-          secondWaveTimer = phase === 3 ? 0.34 : 0.42;
+          secondWaveTimer = phase === 3 ? 0.48 : 0.56;
           triggerStompShockwave(g);
         }
       }
@@ -4158,21 +4314,24 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
           sfx.hit();
           g.shake.add(0.36);
           cp.burst(sd.x, sd.y, '#fb923c', 16);
-          if (invuln <= 0 && Math.hypot(px - sd.x, py - sd.y) < 42) {
-            lives--;
-            invuln = 1.15;
+          if (invuln <= 0 && Math.hypot(px - sd.x, py - sd.y) < 36) {
+            if (!g.tryAbsorbArmorHit?.()) {
+              lives--;
+              sfx.hit();
+            }
+            invuln = 1.65;
             cp.burst(px, py, '#fb7185', 14);
           }
           skyDrops.splice(i, 1);
         }
       }
 
-      // Towering Slow Heavy Sumo Boss AI (dangerous even in Phase 1!)
+      // Towering Slow Heavy Sumo Boss AI (eased for mobile)
       actionTimer -= dt;
       activeBeams = [];
 
       if (bossAction === 'patrol') {
-        const spd = phase === 1 ? 82 : phase === 2 ? 96 : 112;
+        const spd = phase === 1 ? 62 : phase === 2 ? 74 : 86;
         bx += bossDir * spd * dt;
         walkCycle += spd * dt * 0.14;
         if (bx < 120) {
@@ -4188,7 +4347,7 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
           bossAction = 'invuln_stand';
           invulnStandTimer = LEVEL_TARGETS.finalBossInvulnSec;
           actionTimer = LEVEL_TARGETS.finalBossInvulnSec;
-          invulnStandCd = phase === 3 ? 13.5 : 16.0;
+          invulnStandCd = phase === 3 ? 22.0 : 25.0;
           speakOnBoss('непробиваемая броня мыши');
           sfx.phaseShift();
           g.shake.add(0.45);
@@ -4197,21 +4356,21 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
           cycleStep++;
           if (slot === 0) {
             bossAction = 'throw_windup';
-            actionTimer = phase === 3 ? 0.34 : 0.42;
+            actionTimer = phase === 3 ? 0.58 : 0.68;
             pendingThrowKind = foodCycle[throwIdx % foodCycle.length];
             throwIdx++;
           } else if (slot === 1) {
             bossAction = 'brawl_cards';
-            actionTimer = 0.44;
+            actionTimer = 0.65;
             speakOnBoss('посмотри на эти картинки бравл старс');
           } else if (slot === 2) {
             bossAction = 'stomp_windup';
             stompLegSide = stompLegSide === 1 ? -1 : 1;
-            actionTimer = phase === 3 ? 0.65 : 0.78;
+            actionTimer = phase === 3 ? 0.9 : 1.05;
             sfx.knock();
           } else if (slot === 3) {
             bossAction = 'spiral_orb_nova';
-            actionTimer = 0.48;
+            actionTimer = 0.68;
             sfx.laser();
           } else if (slot === 4) {
             bossAction = 'charge_windup';
@@ -4219,30 +4378,30 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
             chargeStartY = by;
             chargeTargetX = Math.max(115, Math.min(worldW - 115, px));
             chargeTargetY = Math.max(335, Math.min(worldH - 125, py));
-            actionTimer = phase === 3 ? 0.62 : 0.74;
+            actionTimer = phase === 3 ? 0.95 : 1.1;
             sfx.knock();
           } else if (slot === 5) {
             bossAction = 'laser_prepare';
-            actionTimer = phase === 3 ? 1.2 : 1.38;
+            actionTimer = phase === 3 ? 1.55 : 1.75;
             laserSweepTime = 0;
             spawnCoverWalls(g);
             sfx.laser();
           } else if (slot === 6) {
             bossAction = 'food_barrage';
-            barrageWaveCount = phase === 3 ? 4 : 3;
-            barrageTimer = 0.16;
+            barrageWaveCount = phase === 3 ? 3 : 2;
+            barrageTimer = 0.3;
             actionTimer = phase === 3 ? 1.75 : 1.35;
             sfx.knock();
           } else {
             bossAction = 'sky_bombard';
-            actionTimer = 0.54;
-            const dropCount = phase === 1 ? 5 : phase === 2 ? 6 : 7;
+            actionTimer = 0.72;
+            const dropCount = phase === 1 ? 3 : phase === 2 ? 4 : 5;
             const kinds: SkyDrop['kind'][] = ['burger', 'pizza', 'drumstick'];
             for (let d = 0; d < dropCount; d++) {
               skyDrops.push({
                 x: d === 0 ? px : 76 + Math.random() * (worldW - 152),
                 y: d === 0 ? py : 290 + Math.random() * (worldH - 350),
-                timer: 0.92 + d * 0.12,
+                timer: 1.35 + d * 0.16,
                 kind: kinds[d % kinds.length],
               });
             }
@@ -4252,15 +4411,15 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
       } else if (bossAction === 'invuln_stand') {
         stompJumpY = 0;
         if (invulnSparkCd <= 0) {
-          invulnSparkCd = 0.95;
-          const ringCount = phase >= 2 ? 10 : 8;
+          invulnSparkCd = 1.45;
+          const ringCount = phase >= 2 ? 7 : 5;
           for (let k = 0; k < ringCount; k++) {
             const ang = (k / ringCount) * Math.PI * 2 + elapsed * 0.6;
             projectiles.push({
               x: bx + Math.cos(ang) * 44,
               y: by + Math.sin(ang) * 44,
-              vx: Math.cos(ang) * 205,
-              vy: Math.sin(ang) * 205,
+              vx: Math.cos(ang) * 150,
+              vy: Math.sin(ang) * 150,
               kind: 'brawl_card',
               cardVariant: k % 3,
               r: 20,
@@ -4273,16 +4432,16 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
         if (actionTimer <= 0 || invulnStandTimer <= 0) {
           invulnStandTimer = 0;
           bossAction = 'patrol';
-          actionTimer = 0.65;
+          actionTimer = 1.15;
         }
       } else if (bossAction === 'brawl_cards') {
         stompJumpY = 0;
         if (actionTimer <= 0) {
-          const count = phase === 1 ? 5 : phase === 2 ? 7 : 9;
+          const count = phase === 1 ? 3 : phase === 2 ? 5 : 6;
           const baseAng = Math.atan2(py - by, px - bx);
           for (let k = 0; k < count; k++) {
-            const ang = baseAng + (k - (count - 1) / 2) * 0.22;
-            const spd = phase === 1 ? 255 : phase === 2 ? 285 : 310;
+            const ang = baseAng + (k - (count - 1) / 2) * 0.26;
+            const spd = phase === 1 ? 185 : phase === 2 ? 205 : 225;
             projectiles.push({
               x: bx + (k - (count - 1) / 2) * 14,
               y: by + 26,
@@ -4299,15 +4458,15 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
           bossSquashX = 1.15;
           bossSquashY = 0.87;
           bossAction = 'patrol';
-          actionTimer = phase === 1 ? 0.68 : 0.54;
+          actionTimer = phase === 1 ? 1.25 : 1.05;
         }
       } else if (bossAction === 'spiral_orb_nova') {
         stompJumpY = 0;
         if (actionTimer <= 0) {
-          const count = phase === 1 ? 10 : phase === 2 ? 13 : 16;
+          const count = phase === 1 ? 6 : phase === 2 ? 8 : 10;
           for (let k = 0; k < count; k++) {
             const ang = (k / count) * Math.PI * 2 + elapsed * 0.9;
-            const spd = phase === 1 ? 215 : 245;
+            const spd = phase === 1 ? 155 : 175;
             projectiles.push({
               x: bx,
               y: by + 16,
@@ -4321,19 +4480,19 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
           }
           sfx.laser();
           bossAction = 'patrol';
-          actionTimer = phase === 1 ? 0.72 : 0.56;
+          actionTimer = phase === 1 ? 1.25 : 1.05;
         }
       } else if (bossAction === 'throw_windup') {
         stompJumpY = 0;
         if (actionTimer <= 0) {
-          const pSpd = phase === 1 ? 255 : phase === 2 ? 285 : 315;
-          const count = phase === 1 ? 3 : phase === 2 ? 4 : 5;
+          const pSpd = phase === 1 ? 185 : phase === 2 ? 205 : 225;
+          const count = phase === 1 ? 2 : phase === 2 ? 3 : 4;
           if (pendingThrowKind === 'brawl_card') {
             speakOnBoss('посмотри на эти картинки бравл старс');
           }
           for (let k = 0; k < count; k++) {
             const ang =
-              Math.atan2(py - (by + 20), px - bx) + (k - (count - 1) / 2) * 0.28;
+              Math.atan2(py - (by + 20), px - bx) + (k - (count - 1) / 2) * 0.3;
             projectiles.push({
               x: bx + (k - (count - 1) / 2) * 18,
               y: by + 26,
@@ -4350,74 +4509,76 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
           bossSquashX = 1.16;
           bossSquashY = 0.86;
           bossAction = 'patrol';
-          actionTimer = phase === 1 ? 0.72 : phase === 2 ? 0.58 : 0.48;
+          actionTimer = phase === 1 ? 1.25 : phase === 2 ? 1.1 : 0.95;
         }
       } else if (bossAction === 'stomp_windup') {
-        const dur = phase === 3 ? 0.65 : 0.78;
+        const dur = phase === 3 ? 0.9 : 1.05;
         const prog = Math.max(0, Math.min(1, 1 - actionTimer / dur));
         stompJumpY = -Math.sin(prog * Math.PI * 0.65) * 28;
         bossSquashX = 0.92;
         bossSquashY = 1.12;
         if (actionTimer <= 0) {
           triggerStompShockwave(g);
-          queuedExtraWaves = phase === 1 ? 1 : 2;
-          secondWaveTimer = phase === 3 ? 0.34 : 0.42;
+          queuedExtraWaves = phase === 3 ? 1 : 0;
+          secondWaveTimer = phase === 3 ? 0.48 : 0.56;
           bossAction = 'stomp_slam';
-          actionTimer = 0.44;
+          actionTimer = 0.48;
         }
       } else if (bossAction === 'stomp_slam') {
         stompJumpY = 0;
         if (actionTimer <= 0) {
           bossAction = 'patrol';
-          actionTimer = phase === 1 ? 0.72 : phase === 2 ? 0.58 : 0.48;
+          actionTimer = phase === 1 ? 1.25 : phase === 2 ? 1.1 : 0.95;
         }
       } else if (bossAction === 'charge_windup') {
         bossSquashX = 1.15;
         bossSquashY = 0.86;
         if (actionTimer <= 0) {
           bossAction = 'belly_charge';
-          actionTimer = 0.42;
+          actionTimer = 0.62;
           sfx.jump();
         }
       } else if (bossAction === 'belly_charge') {
-        const t = 1 - Math.max(0, actionTimer) / 0.42;
+        const t = 1 - Math.max(0, actionTimer) / 0.62;
         bx = chargeStartX + (chargeTargetX - chargeStartX) * t;
         by = chargeStartY + (chargeTargetY - chargeStartY) * t;
-        if (invuln <= 0 && Math.hypot(px - bx, py - by) < 82) {
-          lives--;
-          invuln = 1.15;
-          sfx.hit();
+        if (invuln <= 0 && Math.hypot(px - bx, py - by) < 64) {
+          if (!g.tryAbsorbArmorHit?.()) {
+            lives--;
+            sfx.hit();
+          }
+          invuln = 1.65;
           g.shake.add(0.48);
           cp.burst(px, py, '#fb7185', 16);
         }
         if (actionTimer <= 0) {
           triggerStompShockwave(g);
           bossAction = 'charge_return';
-          actionTimer = 0.48;
+          actionTimer = 0.58;
         }
       } else if (bossAction === 'charge_return') {
-        const t = 1 - Math.max(0, actionTimer) / 0.48;
+        const t = 1 - Math.max(0, actionTimer) / 0.58;
         bx = chargeTargetX + (chargeStartX - chargeTargetX) * t;
         by = chargeTargetY + (172 - chargeTargetY) * t;
         if (actionTimer <= 0) {
           by = 172;
           bossAction = 'patrol';
-          actionTimer = phase === 1 ? 0.72 : 0.56;
+          actionTimer = phase === 1 ? 1.25 : 1.05;
         }
       } else if (bossAction === 'food_barrage') {
         bx += (worldW * 0.5 - bx) * Math.min(1, dt * 3);
         barrageTimer -= dt;
         if (barrageTimer <= 0 && barrageWaveCount > 0) {
           barrageWaveCount--;
-          barrageTimer = 0.42;
+          barrageTimer = 0.58;
           const kinds: FoodKind[] = ['burger', 'pizza', 'drumstick', 'bigcheese', 'brawl_card'];
-          const fanAngles = [-0.62, -0.31, 0, 0.31, 0.62];
+          const fanAngles = [-0.45, 0, 0.45];
           for (let f = 0; f < fanAngles.length; f++) {
             const ang = Math.PI * 0.5 + fanAngles[f];
-            const spd = phase === 3 ? 275 : 245;
+            const spd = phase === 3 ? 200 : 180;
             const kind = kinds[(barrageWaveCount + f) % kinds.length];
             projectiles.push({
-              x: bx + (f - 2) * 20,
+              x: bx + (f - 1) * 24,
               y: by + 32,
               vx: Math.cos(ang) * spd,
               vy: Math.sin(ang) * spd,
@@ -4432,29 +4593,29 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
         }
         if (actionTimer <= 0) {
           bossAction = 'patrol';
-          actionTimer = 0.68;
+          actionTimer = 1.2;
         }
       } else if (bossAction === 'sky_bombard') {
         bossSquashX = 1.18;
         bossSquashY = 0.85;
         if (actionTimer <= 0) {
           bossAction = 'patrol';
-          actionTimer = phase === 3 ? 0.58 : 0.74;
+          actionTimer = phase === 3 ? 1.05 : 1.25;
         }
       } else if (bossAction === 'laser_prepare') {
         bx += (worldW * 0.5 - bx) * Math.min(1, dt * 3.2);
         stompJumpY = 0;
         if (actionTimer <= 0) {
           bossAction = 'laser_fire';
-          actionTimer = phase === 3 ? 2.55 : 2.15;
+          actionTimer = phase === 3 ? 2.25 : 1.95;
           laserSweepTime = 0;
           sfx.laser();
         }
       } else if (bossAction === 'laser_fire') {
         laserSweepTime += dt;
         const eyes = getEyePositions();
-        const sweepAmp = phase === 1 ? 0.68 : phase === 2 ? 0.78 : 0.88;
-        const sweepSpeed = phase === 3 ? 2.8 : 2.35;
+        const sweepAmp = phase === 1 ? 0.65 : phase === 2 ? 0.74 : 0.82;
+        const sweepSpeed = phase === 3 ? 1.75 : 1.5;
         const sweepAngle =
           Math.PI * 0.5 + Math.sin(laserSweepTime * sweepSpeed) * sweepAmp;
         const beamSpread = 0.045;
@@ -4495,14 +4656,16 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
           }
         }
 
-        const beamHitDist = phase >= 2 ? 25 : 17;
+        const beamHitDist = phase >= 2 ? 20 : 14;
         if (invuln <= 0) {
           for (const beam of activeBeams) {
             const dist = pointToSegmentDist(px, py, beam.x1, beam.y1, beam.x2, beam.y2);
             if (dist < beamHitDist) {
-              lives--;
-              invuln = 1.3;
-              sfx.hit();
+              if (!g.tryAbsorbArmorHit?.()) {
+                lives--;
+                sfx.hit();
+              }
+              invuln = 1.75;
               g.shake.add(0.48);
               cp.burst(px, py, phase >= 2 ? '#38bdf8' : '#fb7185', 16);
               break;
@@ -4514,12 +4677,12 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
           activeBeams = [];
           for (const w of coverWalls) w.retracting = true;
           bossAction = 'laser_recover';
-          actionTimer = 0.46;
+          actionTimer = 0.6;
         }
       } else if (bossAction === 'laser_recover') {
         if (actionTimer <= 0) {
           bossAction = 'patrol';
-          actionTimer = phase === 1 ? 0.72 : phase === 2 ? 0.58 : 0.48;
+          actionTimer = phase === 1 ? 1.25 : phase === 2 ? 1.1 : 0.95;
         }
       }
 
@@ -4543,17 +4706,19 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
 
         const distToPlayer = Math.hypot(pr.x - px, pr.y - py);
         const attackCategory = pr.kind === 'brawl_card' ? 'brawl_card' : 'food';
-        if (distToPlayer < pr.r + 18 && canBossShieldBlock(bossShield, attackCategory)) {
+        if (distToPlayer < pr.r + 20 && canBossShieldBlock(bossShield, attackCategory)) {
           projectiles.splice(i, 1);
           sfx.armorBlock();
           cp.burst(pr.x, pr.y, '#7dd3fc', 10);
           continue;
         }
-        if (invuln <= 0 && distToPlayer < pr.r + 9) {
-          lives--;
-          invuln = 1.15;
+        if (invuln <= 0 && distToPlayer < pr.r + 6) {
+          if (!g.tryAbsorbArmorHit?.()) {
+            lives--;
+            sfx.hit();
+          }
+          invuln = 1.65;
           projectiles.splice(i, 1);
-          sfx.hit();
           g.shake.add(0.45);
           cp.burst(px, py, '#fb7185', 14);
           continue;
@@ -4574,16 +4739,18 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
         sw.r += sw.speed * dt;
         if (!sw.hitPlayer && invuln <= 0) {
           const dist = Math.hypot(px - sw.cx, py - sw.cy);
-          if (Math.abs(dist - sw.r) < 14) {
+          if (Math.abs(dist - sw.r) < 12) {
             sw.hitPlayer = true;
             if (canBossShieldBlock(bossShield, 'shockwave')) {
               bossShield.blockedCount++;
               sfx.armorBlock();
               cp.burst(px, py, '#7dd3fc', 12);
             } else {
-              lives--;
-              invuln = 1.15;
-              sfx.hit();
+              if (!g.tryAbsorbArmorHit?.()) {
+                lives--;
+                sfx.hit();
+              }
+              invuln = 1.65;
               g.shake.add(0.42);
               cp.burst(px, py, '#fb7185', 12);
             }
@@ -4775,7 +4942,7 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
       }
 
       if (bossAction === 'stomp_windup') {
-        const dur = phase === 3 ? 0.6 : 0.72;
+        const dur = phase === 3 ? 0.9 : 1.05;
         const prog = Math.max(0, Math.min(1, 1 - actionTimer / dur));
         c.save();
         c.strokeStyle = 'rgba(251, 191, 36, 0.85)';
@@ -4785,6 +4952,10 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
         c.arc(bx, by + 56, 36 + prog * 56, 0, Math.PI * 2);
         c.stroke();
         c.restore();
+      }
+
+      for (const hh of healHearts) {
+        drawHeartShape(c, hh.x, hh.y + Math.sin(elapsed * 5) * 3, 13, '#4ade80');
       }
 
       const shadowScale = Math.max(0.55, 1 + stompJumpY / 45);
@@ -4827,7 +4998,7 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
       }
 
       if (bossAction === 'laser_prepare') {
-        const prepDur = phase === 3 ? 1.25 : 1.45;
+        const prepDur = phase === 3 ? 1.55 : 1.75;
         const chargeProg = Math.max(0, Math.min(1, 1 - actionTimer / prepDur));
         const eyes = getEyePositions();
         c.save();
@@ -4887,12 +5058,12 @@ export function createFinalBossGame(ctx: MiniGameContext): MiniGameInstance {
         }
       }
 
-      const stompDur = phase === 3 ? 0.6 : 0.72;
+      const stompDur = phase === 3 ? 0.9 : 1.05;
       const footLift =
         bossAction === 'stomp_windup'
           ? Math.min(1, Math.max(0, (stompDur - actionTimer) / 0.42)) * 22
           : 0;
-      const prepDur = phase === 3 ? 1.2 : 1.38;
+      const prepDur = phase === 3 ? 1.55 : 1.75;
       const eyeCharge =
         bossAction === 'laser_prepare' ? 1 - actionTimer / prepDur : 0;
 

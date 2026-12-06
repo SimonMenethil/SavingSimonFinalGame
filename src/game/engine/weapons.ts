@@ -123,7 +123,7 @@ export function isAutomaticWeapon(weaponId: WeaponId): boolean {
 }
 
 function deliverDamage(target: WeaponTarget, rawDmg: number, hx: number, hy: number) {
-  const dmg = target.isBoss ? Math.min(3.1, rawDmg * 0.46) : rawDmg;
+  const dmg = target.isBoss ? Math.min(6.2, rawDmg * 0.85) : rawDmg;
   target.onHit(dmg, hx, hy);
 }
 
@@ -138,6 +138,10 @@ export function fireEquippedWeapon(
   opts?: { beamLength?: number; speedMult?: number }
 ): WeaponId {
   const used = ctx.weapon ? ctx.weapon.fireAndConsume() : 'poop_basic';
+  if (!used) {
+    sfx.knock();
+    return ctx.weapon?.activeId ?? 'poop_basic';
+  }
   const len = Math.hypot(dirX, dirY) || 1;
   const nx = dirX / len;
   const ny = dirY / len;

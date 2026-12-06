@@ -1,19 +1,15 @@
 import React, { useState } from 'react';
 import {
-  AlertTriangle,
   Bomb,
   Check,
   Cross,
   Flame,
-  Heart,
   Lock,
   Shield,
   Sparkles,
   Star,
-  Wrench,
 } from 'lucide-react';
 import {
-  ARMORS_BY_ID,
   SHOP_ARMORS,
   SHOP_ITEMS,
   SHOP_PETS,
@@ -31,8 +27,6 @@ import { sfx } from '../utils/audio';
 import {
   canPurchaseArmor,
   canPurchaseWeapon,
-  getArmorRepairCost,
-  isArmorBroken,
 } from '../utils/storage';
 
 interface ShopViewProps {
@@ -288,18 +282,11 @@ export const ShopView: React.FC<ShopViewProps> = ({
   onEquipWeapon,
   onBuyArmor,
   onEquipArmor,
-  onRepairArmor,
   onBuyItem,
   onBuyPet,
   onEquipPet,
 }) => {
   const [tab, setTab] = useState<'weapons' | 'armor' | 'items'>('weapons');
-
-  const broken = isArmorBroken(saveData);
-  const repairCost = getArmorRepairCost(saveData);
-  const activeArmorMeta = saveData.equippedArmor
-    ? ARMORS_BY_ID[saveData.equippedArmor]
-    : null;
 
   const renderWeaponAction = (w: ShopWeapon) => {
     const unlocked = saveData.unlockedWeapons.includes(w.id);
@@ -362,7 +349,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
               Лавка снаряжения
             </h1>
             <p className="text-xs text-[#f3dfc9] mt-1">
-              Покупай пушки с увеличенным запасом выстрелов, броню с ремонтом, бомбы, турели и боевых питомцев!
+              Покупай пушки с бесконечными патронами, броню (восстанавливается после каждого раунда), бомбы, турели и боевых питомцев!
             </p>
           </div>
           <div className="shrink-0 px-4 py-2.5 rounded-2xl bg-[#fffaf2] border-2 border-[#e6be83] text-center shadow">
@@ -373,58 +360,6 @@ export const ShopView: React.FC<ShopViewProps> = ({
             <p className="text-[11px] font-bold text-[#7d5d51]">Звёзд</p>
           </div>
         </header>
-
-        {/* Broken Armor Urgent Banner */}
-        {activeArmorMeta && saveData.armorDurability < saveData.armorMaxDurability && (
-          <div
-            data-testid="shop-repair-banner"
-            className={`rounded-2xl border-2 p-3.5 flex items-center justify-between gap-3 ${
-              broken
-                ? 'bg-[#ffe9ec] border-[#e15364]'
-                : 'bg-[#fff4df] border-[#dfa560]'
-            }`}
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                  broken ? 'bg-[#e15364] text-white' : 'bg-[#f2b24c] text-[#3c241d]'
-                }`}
-              >
-                {broken ? <AlertTriangle className="w-5 h-5" /> : <Wrench className="w-5 h-5" />}
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-extrabold text-[#3c241d]">
-                  {broken
-                    ? `Броня сломана (${activeArmorMeta.name})!`
-                    : `${activeArmorMeta.name}: ${saveData.armorDurability}/${saveData.armorMaxDurability}`}
-                </p>
-                <p className="text-[11px] text-[#6d4f43]">
-                  {broken
-                    ? 'Сломанная броня не защищает в бою, пока её не починить!'
-                    : 'Можно восстановить прочность брони перед боем.'}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              data-testid="shop-repair-armor"
-              disabled={saveData.starCoins < repairCost}
-              onClick={() => {
-                onRepairArmor();
-                sfx.armorRepair();
-              }}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-extrabold shrink-0 ${
-                saveData.starCoins >= repairCost
-                  ? 'bg-[#2f6e44] hover:bg-[#255936] border-[#1f4a2d] text-white cursor-pointer'
-                  : 'bg-[#efe2d2] border-[#d9c1a7] text-[#9b7d70] cursor-not-allowed'
-              }`}
-            >
-              <Wrench className="w-3.5 h-3.5" />
-              <span>Ремонт · {repairCost}</span>
-              <Star className="w-3.5 h-3.5 fill-current text-[#fde047]" />
-            </button>
-          </div>
-        )}
 
         {/* Shop Category Tabs */}
         <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-[#ead7c2] border border-[#d8be9e]">
@@ -450,10 +385,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                 : 'text-[#6e4e40] hover:text-[#3c241d]'
             }`}
           >
-            Броня и ремонт
-            {broken && (
-              <span className="ml-1 inline-block w-2 h-2 rounded-full bg-[#e15364]" />
-            )}
+            Броня
           </button>
           <button
             type="button"
@@ -519,15 +451,13 @@ export const ShopView: React.FC<ShopViewProps> = ({
           </div>
         )}
 
-        {/* Armor & Repair Tab */}
+        {/* Armor Tab */}
         {tab === 'armor' && (
           <div className="space-y-3">
             {SHOP_ARMORS.map((a) => {
               const unlocked = (saveData.unlockedArmors ?? []).includes(a.id);
               const equipped = saveData.equippedArmor === a.id;
               const affordable = canPurchaseArmor(saveData, a.id);
-              const savedDur = saveData.armorDurabilityById?.[a.id] ?? a.maxDurability;
-              const isThisBroken = unlocked && savedDur <= 0;
 
               return (
                 <div
@@ -535,9 +465,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                   data-testid={`shop-armor-${a.id}`}
                   className={`rounded-3xl border-2 p-4 flex items-center justify-between gap-3 shadow-[0_3px_0_#e6ceb6] ${
                     equipped
-                      ? isThisBroken
-                        ? 'bg-[#fff0f2] border-[#e15364]'
-                        : 'bg-[#fff6e5] border-[#df9f46]'
+                      ? 'bg-[#fff6e5] border-[#df9f46]'
                       : 'bg-[#fffaf2] border-[#e3cbb3]'
                   }`}
                 >
@@ -554,11 +482,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                           {a.name}
                         </h2>
                         <span className="px-2 py-0.5 rounded-lg bg-[#f3e3ce] text-[10px] font-bold text-[#8a4d19]">
-                          {unlocked
-                            ? isThisBroken
-                              ? 'СЛОМАНА (0/' + a.maxDurability + ')'
-                              : `${savedDur}/${a.maxDurability} прочности`
-                            : `${a.maxDurability} щит-ударов`}
+                          {`${a.maxDurability} щит-ударов за раунд`}
                         </span>
                       </div>
                       <p className="text-xs text-[#6f5043] mt-1 leading-snug">
@@ -568,27 +492,9 @@ export const ShopView: React.FC<ShopViewProps> = ({
                   </div>
 
                   {equipped ? (
-                    isThisBroken ? (
-                      <button
-                        type="button"
-                        disabled={saveData.starCoins < a.repairCost}
-                        onClick={() => {
-                          onRepairArmor();
-                          sfx.armorRepair();
-                        }}
-                        className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-extrabold shrink-0 ${
-                          saveData.starCoins >= a.repairCost
-                            ? 'bg-[#2f6e44] text-white cursor-pointer'
-                            : 'bg-[#efe2d2] text-[#9b7d70] cursor-not-allowed'
-                        }`}
-                      >
-                        <Wrench className="w-3.5 h-3.5" /> {a.repairCost}★
-                      </button>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#e7f5ec] border border-[#8ac49e] text-[#28633e] text-xs font-extrabold shrink-0">
-                        <Check className="w-3.5 h-3.5" /> Надето
-                      </span>
-                    )
+                    <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#e7f5ec] border border-[#8ac49e] text-[#28633e] text-xs font-extrabold shrink-0">
+                      <Check className="w-3.5 h-3.5" /> Надето
+                    </span>
                   ) : unlocked ? (
                     <button
                       type="button"

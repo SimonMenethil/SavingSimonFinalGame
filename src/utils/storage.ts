@@ -203,9 +203,7 @@ export function loadSaveData(): GameSaveData {
         : null;
     const armorMeta = equippedArmor ? ARMORS_BY_ID[equippedArmor] : null;
     const armorMaxDurability = armorMeta ? armorMeta.maxDurability : 0;
-    const armorDurability = armorMeta
-      ? Math.max(0, Math.min(armorMaxDurability, parsed.armorDurability ?? armorMaxDurability))
-      : 0;
+    const armorDurability = armorMaxDurability;
 
     const validPets = new Set(Object.keys(PETS_BY_ID));
     const unlockedPets = Array.isArray(parsed.unlockedPets)
@@ -221,6 +219,15 @@ export function loadSaveData(): GameSaveData {
         ? parsed.controlMode
         : 'joystick';
 
+    const restoredArmorDurabilityById = unlockedArmors.reduce(
+      (acc, id) => {
+        const meta = ARMORS_BY_ID[id];
+        if (meta) acc[id] = meta.maxDurability;
+        return acc;
+      },
+      {} as Partial<Record<ArmorId, number>>
+    );
+
     return {
       ...fallback,
       ...parsed,
@@ -233,7 +240,7 @@ export function loadSaveData(): GameSaveData {
       equippedArmor,
       armorDurability,
       armorMaxDurability,
-      armorDurabilityById: parsed.armorDurabilityById ?? {},
+      armorDurabilityById: restoredArmorDurabilityById,
       unlockedPets,
       equippedPet,
       inventory: {
@@ -445,12 +452,12 @@ export function equipWeapon(
   };
 }
 
-// === ARMOR SYSTEM (PERSISTS BROKEN STATE UNTIL REPAIRED IN SHOP) ===
+// === ARMOR SYSTEM (PER-ROUND DURABILITY — AUTO-RESTORES AFTER EACH ROUND) ===
 
 export function isArmorBroken(
-  data: Pick<GameSaveData, 'equippedArmor' | 'armorDurability'>
+  _data: Pick<GameSaveData, 'equippedArmor' | 'armorDurability'>
 ): boolean {
-  return data.equippedArmor !== null && data.armorDurability <= 0;
+  return false;
 }
 
 export function canPurchaseArmor(data: GameSaveData, armorId: ArmorId): boolean {
@@ -480,46 +487,34 @@ export function purchaseArmor(data: GameSaveData, armorId: ArmorId): GameSaveDat
 export function equipArmor(data: GameSaveData, armorId: ArmorId): GameSaveData {
   if (!(data.unlockedArmors ?? []).includes(armorId)) return data;
   const armor = ARMORS_BY_ID[armorId];
-  const savedDur = data.armorDurabilityById?.[armorId] ?? armor.maxDurability;
-  const clamped = Math.max(0, Math.min(armor.maxDurability, savedDur));
   return {
     ...data,
     equippedArmor: armorId,
-    armorDurability: clamped,
+    armorDurability: armor.maxDurability,
     armorMaxDurability: armor.maxDurability,
-  };
-}
-
-export function applyArmorDamage(data: GameSaveData, amount = 1): GameSaveData {
-  if (!data.equippedArmor || data.armorDurability <= 0) return data;
-  const nextDur = Math.max(0, data.armorDurability - amount);
-  return {
-    ...data,
-    armorDurability: nextDur,
     armorDurabilityById: {
       ...(data.armorDurabilityById ?? {}),
-      [data.equippedArmor]: nextDur,
+      [armorId]: armor.maxDurability,
     },
   };
 }
 
+export function applyArmorDamage(data: GameSaveData, _amount = 1): GameSaveData {
+  return data;
+}
+
 export function getArmorRepairCost(
-  data: Pick<GameSaveData, 'equippedArmor' | 'armorDurability' | 'armorMaxDurability'>
+  _data: Pick<GameSaveData, 'equippedArmor' | 'armorDurability' | 'armorMaxDurability'>
 ): number {
-  if (!data.equippedArmor) return 0;
-  if (data.armorDurability >= data.armorMaxDurability) return 0;
-  const armor = ARMORS_BY_ID[data.equippedArmor];
-  return armor ? armor.repairCost : 0;
+  return 0;
 }
 
 export function repairArmor(data: GameSaveData): GameSaveData {
   if (!data.equippedArmor) return data;
   const armor = ARMORS_BY_ID[data.equippedArmor];
-  if (!armor || data.armorDurability >= armor.maxDurability) return data;
-  if ((data.starCoins ?? 0) < armor.repairCost) return data;
+  if (!armor) return data;
   return {
     ...data,
-    starCoins: (data.starCoins ?? 0) - armor.repairCost,
     armorDurability: armor.maxDurability,
     armorMaxDurability: armor.maxDurability,
     armorDurabilityById: {
