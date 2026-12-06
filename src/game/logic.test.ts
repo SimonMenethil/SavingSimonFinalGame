@@ -98,7 +98,7 @@ test('all 20 levels and 12 characters are defined cleanly with 1 NPC per level a
   assert.equal(ids.size, 20);
   assert.ok(LEVELS[0].goalText.includes('7 этапов'));
   assert.ok(LEVELS[5].goalText.includes('100 врагов'));
-  assert.ok(LEVELS[7].goalText.includes('28 кристаллов'));
+  assert.ok(LEVELS[7].goalText.includes('18 кристаллов'));
   assert.equal(LEVELS[19].title, 'Финальный босс: Лорд Мышь');
   assert.equal(CHARACTERS.boss_mouse.name, 'Лорд Мышь');
 

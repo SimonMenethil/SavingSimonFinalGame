@@ -2191,24 +2191,34 @@ export function createSpellParryGame(ctx: MiniGameContext): MiniGameInstance {
   };
 }
 
-// 8. MINECART RUSH (28-GEM CRYSTAL CAVERN: Spaced-out gems, doomed ally minecarts with speech bubbles that crash along the way, accelerating rails)
+// 8. MINECART RUSH (18-GEM CRYSTAL CAVERN: Smooth rail switching without accidental jumps, joystick/swipe/keyboard support, 4 hearts)
 export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
-  const targetGems = 28;
+  const targetGems = 18;
+  const maxLives = 4;
   let gems = 0;
   let lane = 1; // 0, 1, 2
   const railYs = [ctx.height * 0.36, ctx.height * 0.56, ctx.height * 0.76];
   let cartY = railYs[1];
+  let cartTilt = 0;
   let jumpZ = 0;
   let jumpVz = 0;
+  let jumpBuffer = 0;
   const cartX = 96;
-  let lives = 3;
+  let lives = maxLives;
   let invuln = 0;
   let elapsed = 0;
   let scrollDist = 0;
-  let spawnTimer = 0.55;
+  let spawnTimer = 0.85;
   let sparkTimer = 0;
   let rowIndex = 0;
   let done = false;
+
+  // Input state tracking so swipes & W/ArrowUp NEVER trigger accidental jumps
+  let pressStartX = 0;
+  let pressStartY = 0;
+  let swipedDuringPress = false;
+  let stickAxisDir: -1 | 0 | 1 = 0;
+  let stickRepeatTimer = 0;
 
   interface AllyCart {
     avatarId: 'depro' | 'sahiko' | 'omlet' | 'benzi';
@@ -2242,12 +2252,12 @@ export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
       falling: false,
       vy: 0,
       rot: 0,
-      explodeAtGem: 5,
-      explodeAtSec: 11,
+      explodeAtGem: 3,
+      explodeAtSec: 10,
       lines: ['Погнали за Симоном!', 'Какие быстрые рельсы!', 'Впереди обрыв!'],
       deathLine: 'Ой в меня прилетело!',
       speech: 'Погнали за Симоном!',
-      speechTimer: 2.4,
+      speechTimer: 2.2,
       nextSpeakCd: 5.6,
     },
     {
@@ -2261,12 +2271,12 @@ export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
       falling: false,
       vy: 0,
       rot: 0,
-      explodeAtGem: 11,
-      explodeAtSec: 21,
+      explodeAtGem: 7,
+      explodeAtSec: 19,
       lines: ['Держись крепче!', 'Спаси Симона!', 'Удачи на повороте!'],
       deathLine: 'Не сбавляй ход!',
       speech: 'Держись крепче!',
-      speechTimer: 2.4,
+      speechTimer: 2.2,
       nextSpeakCd: 6.4,
     },
     {
@@ -2280,13 +2290,13 @@ export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
       falling: false,
       vy: 0,
       rot: 0,
-      explodeAtGem: 17,
-      explodeAtSec: 32,
+      explodeAtGem: 11,
+      explodeAtSec: 28,
       lines: ['Вперёд не тормози!', 'Кто бросил вагонетку?!', 'Почти доехали...'],
       deathLine: 'Мои колёса отвалились!',
       speech: 'Вперёд не тормози!',
       speechTimer: 0,
-      nextSpeakCd: 2.8,
+      nextSpeakCd: 3.0,
     },
     {
       avatarId: 'benzi',
@@ -2299,13 +2309,13 @@ export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
       falling: false,
       vy: 0,
       rot: 0,
-      explodeAtGem: 23,
-      explodeAtSec: 43,
+      explodeAtGem: 15,
+      explodeAtSec: 36,
       lines: ['Симон ждёт тебя!', 'Ещё чуть-чуть!', 'Осторожно обрыв рельс!'],
       deathLine: 'Дальше ты одна!',
       speech: 'Симон ждёт тебя!',
       speechTimer: 0,
-      nextSpeakCd: 3.3,
+      nextSpeakCd: 3.5,
     },
   ];
 
@@ -2321,12 +2331,12 @@ export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
     const plan = buildMinecartWave(rowIndex, gems);
     rowIndex++;
     if (plan.gemLane !== null) {
-      entities.push({ x: ctx.width + 65, lane: plan.gemLane, kind: 'gem' });
+      entities.push({ x: ctx.width + 64, lane: plan.gemLane, kind: 'gem' });
     }
     for (let i = 0; i < plan.hazards.length; i++) {
       const h = plan.hazards[i];
       entities.push({
-        x: ctx.width + (plan.gemLane !== null ? 95 : 65) + i * 35,
+        x: ctx.width + 72,
         lane: h.lane,
         kind: h.kind,
       });
@@ -2339,38 +2349,88 @@ export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
       if (done) return;
       elapsed += dt;
       invuln = Math.max(0, invuln - dt);
-      // Smooth acceleration by time and gems without chaotic speed discrepancies
-      const speed = Math.min(480, 270 + elapsed * 4.0 + gems * 5.2);
+      const speed = Math.min(355, 220 + elapsed * 2.4 + gems * 4.5);
       scrollDist += speed * dt;
 
-      if (
+      // Track pointer press vs swipe so swiping between rails never causes an accidental jump
+      if (input.pointerJustPressed) {
+        pressStartX = input.pointerX;
+        pressStartY = input.pointerY;
+        swipedDuringPress = false;
+      }
+      if (input.pointerDown) {
+        const dragDist = Math.hypot(input.pointerX - pressStartX, input.pointerY - pressStartY);
+        if (dragDist > 16 || input.swipeDir !== null) {
+          swipedDuringPress = true;
+        }
+      }
+
+      // Virtual joystick vertical rail switching (edge-triggered + gentle repeat)
+      let stickStep: -1 | 0 | 1 = 0;
+      if (input.virtualMoveY < -0.55) {
+        if (stickAxisDir !== -1 || stickRepeatTimer <= 0) {
+          stickStep = -1;
+          stickAxisDir = -1;
+          stickRepeatTimer = 0.28;
+        }
+      } else if (input.virtualMoveY > 0.55) {
+        if (stickAxisDir !== 1 || stickRepeatTimer <= 0) {
+          stickStep = 1;
+          stickAxisDir = 1;
+          stickRepeatTimer = 0.28;
+        }
+      } else if (Math.abs(input.virtualMoveY) < 0.35) {
+        stickAxisDir = 0;
+        stickRepeatTimer = 0;
+      }
+      if (stickRepeatTimer > 0) stickRepeatTimer = Math.max(0, stickRepeatTimer - dt);
+
+      const moveUp =
         input.justPressedKeys.has('ArrowUp') ||
         input.justPressedKeys.has('KeyW') ||
-        input.swipeDir === 'up'
-      ) {
+        input.swipeDir === 'up' ||
+        stickStep === -1;
+
+      const moveDown =
+        input.justPressedKeys.has('ArrowDown') ||
+        input.justPressedKeys.has('KeyS') ||
+        input.swipeDir === 'down' ||
+        stickStep === 1;
+
+      if (moveUp) {
         if (lane > 0) {
           lane--;
           sfx.knock();
         }
-      } else if (
-        input.justPressedKeys.has('ArrowDown') ||
-        input.justPressedKeys.has('KeyS') ||
-        input.swipeDir === 'down'
-      ) {
+      } else if (moveDown) {
         if (lane < 2) {
           lane++;
           sfx.knock();
         }
       }
 
-      if (isActionPressed(input) && jumpZ <= 1) {
-        jumpVz = 520;
+      // Explicit jump inputs only (Space, Enter, Jump button, or a clean tap without swipe)
+      const explicitJump =
+        input.actionButtonJustPressed ||
+        input.justPressedKeys.has('Space') ||
+        input.justPressedKeys.has('Enter') ||
+        (input.pointerJustReleased && !swipedDuringPress);
+
+      if (explicitJump) {
+        jumpBuffer = 0.14;
+      } else if (jumpBuffer > 0) {
+        jumpBuffer = Math.max(0, jumpBuffer - dt);
+      }
+
+      if (jumpBuffer > 0 && jumpZ <= 1) {
+        jumpVz = 540;
+        jumpBuffer = 0;
         sfx.jump();
         g.particles.burst(cartX, cartY, '#fbbf24', 7);
       }
 
       if (jumpZ > 0 || jumpVz > 0) {
-        jumpVz -= 1320 * dt;
+        jumpVz -= 1220 * dt;
         jumpZ += jumpVz * dt;
         if (jumpZ <= 0) {
           jumpZ = 0;
@@ -2378,16 +2438,29 @@ export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
         }
       }
 
-      cartY += (railYs[lane] - cartY) * Math.min(1, dt * 16);
+      const prevCartY = cartY;
+      cartY += (railYs[lane] - cartY) * Math.min(1, dt * 18);
+      const dyVel = (cartY - prevCartY) / Math.max(0.001, dt);
+      const targetTilt = Math.max(-0.22, Math.min(0.22, dyVel * 0.00035 - jumpVz * 0.00028));
+      cartTilt += (targetTilt - cartTilt) * Math.min(1, dt * 14);
 
       // Rail sparks fly from minecart wheels at high speed!
       sparkTimer -= dt;
       if (jumpZ <= 1 && sparkTimer <= 0) {
-        sparkTimer = Math.max(0.05, 0.14 - (speed - 265) * 0.0004);
-        g.particles.spawn(cartX - 18, cartY + 11, -130 - Math.random() * 60, -30 - Math.random() * 45, '#fde047', 2.6, 0.25, 220);
+        sparkTimer = Math.max(0.06, 0.15 - (speed - 220) * 0.00035);
+        g.particles.spawn(
+          cartX - 18,
+          cartY + 11,
+          -130 - Math.random() * 60,
+          -25 - Math.random() * 40,
+          '#fde047',
+          2.6,
+          0.25,
+          220
+        );
       }
 
-      // Update doomed companion minecart riders (all start together, talk, and die before the end!)
+      // Update companion minecart riders (smooth wheel hum instead of jarring vertical bounce)
       for (let ai = 0; ai < allies.length; ai++) {
         const ally = allies[ai];
         if (ally.speechTimer > 0) ally.speechTimer -= dt;
@@ -2402,15 +2475,18 @@ export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
           continue;
         }
 
-        const targetX = Math.min(g.width - 70, cartX + 80 + ai * 44 + Math.sin(elapsed * 2.1 + ai) * 14);
+        const targetX = Math.min(
+          g.width - 54,
+          cartX + 84 + ai * 42 + Math.sin(elapsed * 1.6 + ai) * 10
+        );
         ally.x += (targetX - ally.x) * Math.min(1, dt * 4);
-        ally.y = railYs[ally.lane] + Math.sin(elapsed * 14 + ai * 2) * 1.6;
+        ally.y = railYs[ally.lane] + Math.sin(elapsed * 7 + ai * 2) * 0.5;
 
         ally.nextSpeakCd -= dt;
         if (ally.nextSpeakCd <= 0) {
           ally.nextSpeakCd = 5.5 + Math.random() * 4;
           ally.speech = ally.lines[Math.floor(Math.random() * ally.lines.length)];
-          ally.speechTimer = 2.6;
+          ally.speechTimer = 2.4;
           sfx.npcSpeak();
         }
 
@@ -2421,14 +2497,14 @@ export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
           ally.speech = ally.deathLine;
           ally.speechTimer = 2.4;
           sfx.explosion();
-          g.shake.add(0.32);
+          g.shake.add(0.28);
           g.particles.burst(ally.x, ally.y, '#fb7185', 20);
         }
       }
 
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
-        spawnTimer = Math.max(0.66, 1.12 - elapsed * 0.006 - gems * 0.01);
+        spawnTimer = Math.max(0.92, 1.38 - elapsed * 0.004 - gems * 0.012);
         spawnWaveRow();
       }
 
@@ -2439,7 +2515,7 @@ export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
         const sameRail = ent.lane === lane;
         const dx = Math.abs(ent.x - cartX);
 
-        if (ent.kind === 'gem' && !ent.collected && sameRail && dx < 32 && jumpZ < 58) {
+        if (ent.kind === 'gem' && !ent.collected && sameRail && dx < 38 && jumpZ < 70) {
           ent.collected = true;
           gems++;
           sfx.pickup();
@@ -2454,15 +2530,15 @@ export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
         }
 
         if (sameRail && invuln <= 0) {
-          const hitBomb = ent.kind === 'bombCart' && dx < 26 && jumpZ < 24;
-          const hitGap = ent.kind === 'gap' && dx < 24 && jumpZ < 12;
+          const hitBomb = ent.kind === 'bombCart' && dx < 21 && jumpZ < 20;
+          const hitGap = ent.kind === 'gap' && dx < 18 && jumpZ < 10;
           if (hitBomb || hitGap) {
             if (!g.tryAbsorbArmorHit?.()) {
               lives--;
               sfx.hit();
             }
-            invuln = 1.2;
-            g.shake.add(0.45);
+            invuln = 1.6;
+            g.shake.add(0.4);
             g.particles.burst(cartX, cartY - jumpZ, '#fb7185', 16);
             entities.splice(i, 1);
             if (lives <= 0) {
@@ -2482,7 +2558,7 @@ export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
         target: targetGems,
         progressLabel: `${gems}/${targetGems}`,
         hp: lives,
-        maxHp: 3,
+        maxHp: maxLives,
       });
     },
     render(c, g) {
@@ -2523,10 +2599,10 @@ export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
         c.fillRect(lx - 4, 78, 8, 12);
       }
 
-      // High-speed wind lines as cart accelerates
-      const curSpd = Math.min(480, 270 + elapsed * 4.0 + gems * 5.2);
-      if (curSpd > 330) {
-        c.strokeStyle = 'rgba(254, 243, 199, 0.16)';
+      // Speed wind lines
+      const curSpd = Math.min(355, 220 + elapsed * 2.4 + gems * 4.5);
+      if (curSpd > 270) {
+        c.strokeStyle = 'rgba(254, 243, 199, 0.14)';
         c.lineWidth = 1.5;
         for (let s = 0; s < 5; s++) {
           const sx = (((s * 97 - scrollDist * 1.4) % g.width) + g.width) % g.width;
@@ -2538,20 +2614,44 @@ export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
         }
       }
 
-      // 3 Stone Mine Rails & Wooden Sleepers
+      // 3 Stone Mine Rails & Wooden Sleepers + Active Rail Highlight
       for (let r = 0; r < 3; r++) {
         const ry = railYs[r];
+        if (r === lane) {
+          c.fillStyle = 'rgba(251, 191, 36, 0.08)';
+          c.fillRect(0, ry - 24, g.width, 46);
+        }
         c.fillStyle = '#5c3322';
         const sleeperShift = -(scrollDist % 28);
         for (let sx = sleeperShift; sx < g.width + 28; sx += 28) {
           c.fillRect(sx, ry + 8, 8, 12);
         }
-        c.strokeStyle = '#d6d3d1';
-        c.lineWidth = 3.5;
+        c.strokeStyle = r === lane ? '#fde68a' : '#d6d3d1';
+        c.lineWidth = r === lane ? 4 : 3.5;
         c.beginPath();
         c.moveTo(0, ry + 11);
         c.lineTo(g.width, ry + 11);
         c.stroke();
+      }
+
+      // Incoming off-screen hazard indicators on the right edge
+      for (const ent of entities) {
+        if (ent.kind !== 'gem' && ent.x > g.width - 6 && ent.x < g.width + 85) {
+          const ry = railYs[ent.lane];
+          const pulse = 0.55 + Math.sin(elapsed * 18) * 0.35;
+          c.save();
+          c.globalAlpha = pulse;
+          c.fillStyle = '#fb7185';
+          c.beginPath();
+          c.arc(g.width - 18, ry - 6, 10, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = '#fffaf2';
+          c.font = '800 13px Manrope, sans-serif';
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillText('!', g.width - 18, ry - 5);
+          c.restore();
+        }
       }
 
       for (const ent of entities) {
@@ -2559,15 +2659,15 @@ export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
         if (ent.kind === 'gap') {
           // True broken rail chasm cutting through the track with wooden end-stops
           c.fillStyle = '#180c0f';
-          c.fillRect(ent.x - 28, ry + 5, 56, 20);
+          c.fillRect(ent.x - 24, ry + 5, 48, 20);
           c.fillStyle = '#78350f';
-          c.fillRect(ent.x - 32, ry + 4, 5, 16);
-          c.fillRect(ent.x + 27, ry + 4, 5, 16);
+          c.fillRect(ent.x - 28, ry + 4, 5, 16);
+          c.fillRect(ent.x + 23, ry + 4, 5, 16);
           c.fillStyle = '#fb7185';
-          c.fillRect(ent.x - 32, ry + 4, 5, 5);
-          c.fillRect(ent.x + 27, ry + 4, 5, 5);
+          c.fillRect(ent.x - 28, ry + 4, 5, 5);
+          c.fillRect(ent.x + 23, ry + 4, 5, 5);
         } else if (ent.kind === 'gem') {
-          drawCrystalGem(c, ent.x, ry - 16, 13, elapsed * 5);
+          drawCrystalGem(c, ent.x, ry - 16, 14, elapsed * 5);
         } else {
           // Explosive enemy minecart riding directly on the rail with wheels and fuse spark
           c.fillStyle = '#4c1d24';
@@ -2603,6 +2703,7 @@ export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
       for (const ally of allies) {
         if (!ally.alive && !ally.falling) continue;
         c.save();
+        c.globalAlpha = ally.falling ? 1 : 0.85;
         c.translate(ally.x, ally.y);
         c.rotate(ally.rot);
         drawCharacterAvatarOnCanvas(c, 0, -16, 13, ally.avatarId, {
@@ -2638,24 +2739,29 @@ export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
 
       // Minecart Warm Headlight Cone
       const drawY = cartY - jumpZ;
-      const cone = c.createLinearGradient(cartX + 20, drawY - 4, cartX + 160, drawY - 4);
-      cone.addColorStop(0, 'rgba(253, 224, 71, 0.28)');
+      const cone = c.createLinearGradient(cartX + 20, drawY - 4, cartX + 170, drawY - 4);
+      cone.addColorStop(0, 'rgba(253, 224, 71, 0.3)');
       cone.addColorStop(1, 'transparent');
       c.fillStyle = cone;
       c.beginPath();
       c.moveTo(cartX + 20, drawY - 6);
-      c.lineTo(cartX + 165, drawY - 34);
-      c.lineTo(cartX + 165, drawY + 22);
+      c.lineTo(cartX + 175, drawY - 34);
+      c.lineTo(cartX + 175, drawY + 22);
       c.closePath();
       c.fill();
 
-      // Player Minecart + Avatar!
+      // Ground shadow under cart
       c.fillStyle = 'rgba(0,0,0,0.32)';
       c.beginPath();
-      c.ellipse(cartX, cartY + 13, 22 - jumpZ * 0.1, 6, 0, 0, Math.PI * 2);
+      c.ellipse(cartX, cartY + 13, Math.max(10, 22 - jumpZ * 0.1), 6, 0, 0, Math.PI * 2);
       c.fill();
 
-      drawPlayerAvatarOnCanvas(c, cartX, drawY - 18, 16, g.profile, {
+      // Player Minecart + Avatar with smooth banking tilt
+      c.save();
+      c.translate(cartX, drawY);
+      c.rotate(cartTilt);
+
+      drawPlayerAvatarOnCanvas(c, 0, -18, 16, g.profile, {
         hitFlash: invuln > 0 && Math.floor(invuln * 14) % 2 === 0,
       });
 
@@ -2664,25 +2770,26 @@ export function createMinecartRushGame(ctx: MiniGameContext): MiniGameInstance {
       c.strokeStyle = '#fde047';
       c.lineWidth = 2.5;
       c.beginPath();
-      c.moveTo(cartX - 24, drawY - 10);
-      c.lineTo(cartX + 24, drawY - 10);
-      c.lineTo(cartX + 19, drawY + 8);
-      c.lineTo(cartX - 19, drawY + 8);
+      c.moveTo(-24, -10);
+      c.lineTo(24, -10);
+      c.lineTo(19, 8);
+      c.lineTo(-19, 8);
       c.closePath();
       c.fill();
       c.stroke();
       c.fillStyle = '#fde047';
-      c.fillRect(cartX + 21, drawY - 6, 5, 6); // Front lamp
+      c.fillRect(21, -6, 5, 6); // Front lamp
 
-      for (const wx of [cartX - 13, cartX + 13]) {
+      for (const wx of [-13, 13]) {
         c.fillStyle = '#44403c';
         c.beginPath();
-        c.arc(wx, drawY + 10, 5.5, 0, Math.PI * 2);
+        c.arc(wx, 10, 5.5, 0, Math.PI * 2);
         c.fill();
         c.strokeStyle = '#fde047';
         c.lineWidth = 1.5;
         c.stroke();
       }
+      c.restore();
     },
   };
 }

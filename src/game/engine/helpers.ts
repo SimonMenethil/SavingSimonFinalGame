@@ -617,18 +617,18 @@ export function buildMinecartWave(
   gems: number,
   rand: () => number = Math.random
 ): MinecartWavePlan {
-  const spawnGem = rowIndex % 2 === 0;
+  const spawnGem = rowIndex % 3 !== 2;
   const safeLane = Math.floor(rand() * 3) % 3;
   const gemLane = spawnGem ? safeLane : null;
 
   const hazLane1 = (safeLane + 1 + (Math.floor(rand() * 2) % 2)) % 3;
-  const kind1: MinecartHazardKind = rand() < 0.52 ? 'bombCart' : 'gap';
+  const kind1: MinecartHazardKind = rand() < 0.5 ? 'bombCart' : 'gap';
   const hazards: { lane: number; kind: MinecartHazardKind }[] = [
     { lane: hazLane1, kind: kind1 },
   ];
 
   // Never block the safe/gem lane; only occasionally add a 2nd hazard on the 3rd rail later on
-  if (gems >= 6 && rand() < 0.45) {
+  if (gems >= 9 && rand() < 0.28) {
     const thirdLane = 3 - safeLane - hazLane1;
     const kind2: MinecartHazardKind = kind1 === 'bombCart' ? 'gap' : 'bombCart';
     hazards.push({ lane: thirdLane, kind: kind2 });
