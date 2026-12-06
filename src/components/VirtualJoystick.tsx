@@ -1,0 +1,80 @@
+import React, { useRef, useState } from 'react';
+
+interface VirtualJoystickProps {
+  onMove: (x: number, y: number) => void;
+}
+
+export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ onMove }) => {
+  const baseRef = useRef<HTMLDivElement>(null);
+  const [knob, setKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const activePointerRef = useRef<number | null>(null);
+  const maxRadius = 24;
+
+  const updateFromClient = (clientX: number, clientY: number) => {
+    const el = baseRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxRadius) {
+      dx = (dx / dist) * maxRadius;
+      dy = (dy / dist) * maxRadius;
+    }
+    setKnob({ x: dx, y: dy });
+    const nx = dx / maxRadius;
+    const ny = dy / maxRadius;
+    if (Math.hypot(nx, ny) < 0.08) {
+      onMove(0, 0);
+    } else {
+      onMove(nx, ny);
+    }
+  };
+
+  const resetStick = () => {
+    activePointerRef.current = null;
+    setKnob({ x: 0, y: 0 });
+    onMove(0, 0);
+  };
+
+  return (
+    <div
+      ref={baseRef}
+      role="application"
+      aria-label="Виртуальный джойстик"
+      data-testid="virtual-joystick"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        activePointerRef.current = e.pointerId;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        updateFromClient(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => {
+        if (activePointerRef.current !== e.pointerId) return;
+        updateFromClient(e.clientX, e.clientY);
+      }}
+      onPointerUp={(e) => {
+        if (activePointerRef.current !== e.pointerId) return;
+        resetStick();
+      }}
+      onPointerCancel={(e) => {
+        if (activePointerRef.current !== e.pointerId) return;
+        resetStick();
+      }}
+      className="relative w-[78px] h-[78px] rounded-full bg-[#4f322c]/95 border-2 border-[#e3cbb3]/65 shadow-inner flex items-center justify-center touch-none select-none shrink-0 cursor-grab active:cursor-grabbing"
+    >
+      {/* Subtle cross guide */}
+      <div className="absolute w-10 h-0.5 bg-[#e3cbb3]/20 rounded-full pointer-events-none" />
+      <div className="absolute h-10 w-0.5 bg-[#e3cbb3]/20 rounded-full pointer-events-none" />
+      {/* Draggable knob */}
+      <div
+        className="w-8 h-8 rounded-full bg-gradient-to-b from-[#ffd37d] to-[#e69b35] border-2 border-[#fffaf2] shadow-md pointer-events-none transition-transform duration-75"
+        style={{
+          transform: `translate(${knob.x}px, ${knob.y}px)`,
+        }}
+      />
+    </div>
+  );
+};
